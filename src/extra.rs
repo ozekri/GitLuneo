@@ -27,7 +27,7 @@ impl App {
         let (status, color) = self.status();
         badge(ui, pos2(x + 22., y + 133.), status, color);
         let description = if self.warning.is_empty() {
-            "Connexion via Git Credential Manager. Aucun jeton enregistré dans le cache."
+            "Connexion directe à GitHub. Les jetons restent hors du cache."
         } else {
             &self.warning
         };

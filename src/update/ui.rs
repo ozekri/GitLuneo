@@ -356,7 +356,7 @@ impl App {
 impl Updater {
     pub fn preview(&mut self, step: u8) {
         self.offer = Some(Offer {
-            tag: "v0.4.1".into(),
+            tag: "v0.4.2".into(),
             size: 4_950_000,
             hash: [0; 32],
             document: vec![],

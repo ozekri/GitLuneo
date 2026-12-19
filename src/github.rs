@@ -13,8 +13,8 @@ use std::{
     time::Duration,
 };
 
-fn git() -> Command {
-    let mut cmd = Command::new("git");
+fn git() -> Result<Command> {
+    let mut cmd = crate::git_cmd::command()?;
     cmd.current_dir(std::env::temp_dir())
         .env("GIT_TERMINAL_PROMPT", "0");
     #[cfg(windows)]
@@ -22,7 +22,7 @@ fn git() -> Command {
         use std::os::windows::process::CommandExt;
         cmd.creation_flags(0x08000000);
     }
-    cmd
+    Ok(cmd)
 }
 
 fn credential(account: &str) -> Result<String> {
@@ -33,7 +33,7 @@ fn credential(account: &str) -> Result<String> {
             .all(|c| c.is_ascii_alphanumeric() || matches!(c, b'-' | b'_')),
         "Identifiant GitHub invalide"
     );
-    let mut child = git()
+    let mut child = git()?
         .env("GCM_INTERACTIVE", "never")
         .args(["credential", "fill"])
         .stdin(Stdio::piped())
@@ -52,7 +52,7 @@ fn credential(account: &str) -> Result<String> {
         .find_map(|s| s.strip_prefix("password="))
         .filter(|s| !s.is_empty())
         .map(String::from)
-        .context("Connectez GitHub dans les réglages (Git Credential Manager).")
+        .context("Ce compte Git n’est plus disponible. Reconnecte-le avec GitHub.")
 }
 
 fn names(text: &str) -> Vec<String> {
@@ -73,54 +73,37 @@ fn names(text: &str) -> Vec<String> {
     result
 }
 
-/// This only lists logins. Credential material is requested for one chosen
-/// account later, and is never passed to the UI or the SQLite cache.
-pub fn accounts(browser: bool) -> Result<Vec<String>> {
-    if browser {
-        sign_in()?;
+/// Keep previously saved Git accounts available. Missing Git or GCM never
+/// prevents a new device login, including in the portable edition.
+pub fn accounts() -> Result<Vec<String>> {
+    let mut result = crate::auth::users()?;
+    if let Ok(output) = git().and_then(|mut cmd| {
+        Ok(cmd
+            .args([
+                "credential-manager",
+                "github",
+                "list",
+                "--url",
+                "https://github.com",
+                "--no-ui",
+            ])
+            .stdin(Stdio::null())
+            .output()?)
+    }) && output.status.success()
+    {
+        for name in names(&String::from_utf8_lossy(&output.stdout)) {
+            if !result.iter().any(|s| s.eq_ignore_ascii_case(&name)) {
+                result.push(name)
+            }
+        }
     }
-    let output = git()
-        .args([
-            "credential-manager",
-            "github",
-            "list",
-            "--url",
-            "https://github.com",
-            "--no-ui",
-        ])
-        .output()
-        .context("Installe Git pour Windows pour connecter GitHub.")?;
-    ensure!(
-        output.status.success(),
-        "Git Credential Manager est requis pour la connexion."
-    );
-    Ok(names(&String::from_utf8_lossy(&output.stdout)))
-}
-
-fn sign_in() -> Result<()> {
-    let status = git()
-        .args([
-            "credential-manager",
-            "github",
-            "login",
-            "--url",
-            "https://github.com",
-            "--browser",
-            "--force",
-        ])
-        .stderr(Stdio::null())
-        .stdout(Stdio::null())
-        .status()?;
-    ensure!(
-        status.success(),
-        "Connexion annulée ou Git Credential Manager indisponible"
-    );
-    Ok(())
+    Ok(result)
 }
 
 #[derive(Clone)]
 pub struct Api {
     client: Client,
+    expires: i64,
 }
 
 const INDEX: &str = r#"
@@ -211,7 +194,21 @@ fn decode(response: Response) -> Result<Value> {
 
 impl Api {
     pub fn new(account: &str) -> Result<Self> {
-        let token = credential(account)?;
+        let (token, expires) = match crate::auth::load(account)? {
+            Some(grant) => (grant.token, grant.expires),
+            None => (credential(account)?, i64::MAX),
+        };
+        let (api, login) = Self::from_token(&token, expires)?;
+        ensure!(
+            login.eq_ignore_ascii_case(account),
+            "Le compte GitHub reçu ne correspond pas au compte choisi."
+        );
+        Ok(api)
+    }
+    pub(crate) fn fresh(&self) -> bool {
+        self.expires > now() + 120
+    }
+    pub(crate) fn from_token(token: &str, expires: i64) -> Result<(Self, String)> {
         let mut headers = HeaderMap::new();
         let mut value = HeaderValue::from_str(&format!("Bearer {token}"))?;
         value.set_sensitive(true);
@@ -223,15 +220,13 @@ impl Api {
             .connect_timeout(Duration::from_secs(6))
             .timeout(Duration::from_secs(24))
             .build()?;
-        let api = Self { client };
+        let api = Self { client, expires };
         let data = api.query("query { viewer { login } }", json!({}))?;
-        ensure!(
-            data["viewer"]["login"]
-                .as_str()
-                .is_some_and(|s| s.eq_ignore_ascii_case(account)),
-            "Le compte renvoyé par Git ne correspond pas au compte choisi."
-        );
-        Ok(api)
+        let login = data["viewer"]["login"]
+            .as_str()
+            .filter(|s| crate::auth::valid_login(s))
+            .context("GitHub n’a pas confirmé le compte.")?;
+        Ok((api, login.to_owned()))
     }
 
     fn query(&self, q: &str, variables: Value) -> Result<Value> {
@@ -559,7 +554,7 @@ mod tests {
     #[test]
     #[ignore = "read-only live test with the authenticated GitHub account"]
     fn remote_history_batch() {
-        let api = Api::new(&accounts(false).unwrap()[0]).unwrap();
+        let api = Api::new(&accounts().unwrap()[0]).unwrap();
         let (_, mut repos) = api.index().unwrap();
         repos.sort_by_key(|r| std::cmp::Reverse(r.heads.len()));
         let r = &repos[0];

@@ -17,7 +17,7 @@ Use PowerShell 7, Python 3, 7-Zip and the Windows [build prerequisites](../CONTR
 $env:CARGO_HOME = 'D:\Build\cargo'
 $env:CARGO_TARGET_DIR = 'D:\Build\target'
 $compiler = & ./scripts/nsis.ps1
-./scripts/package.ps1 -Makensis $compiler -Tag v0.4.0
+./scripts/package.ps1 -Makensis $compiler -Tag v0.4.1
 ```
 
 The NSIS helper verifies the compiler download and extracts it to a temporary directory. You may instead supply the path to an installed NSIS 3.13 compiler. The packaging script checks the x64 binary and version, collects dependency notices and writes the three build outputs to `dist`. The update manifest is created separately.
@@ -26,7 +26,10 @@ Use a disposable Windows profile with no existing GitLuneo installation for the 
 
 ```powershell
 ./scripts/smoke.ps1 -TestWindow
+./scripts/test-git.ps1 -Online
 ```
+
+The optional Git component is selected when Git is absent. Use `/NOGIT` before `/D=...` for unattended installs that must never add Git. The online test downloads and checks the official package without executing it. On a clean disposable Windows machine also test setup with Git absent. If the official signing identity changes, verify the upstream change before updating the publisher check.
 
 The optional desktop upgrade test needs Python 3.11+ with `cryptography`. Run `./scripts/upgrade-smoke.ps1 -WithInstaller` on a disposable profile. It uses a temporary test key and a simulated older client to exercise corruption, rollback, both upgrades and cleanup. The local debug target will contain the test client until the next regular build.
 

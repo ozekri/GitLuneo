@@ -5,10 +5,15 @@ Start GitLuneo.exe. Choose “Continuer en local” to explore folders on
 your PC. Use “Ajouter un dossier” to select a project folder. No account
 is required for local browsing.
 
-To connect GitHub.com, install a recent Git for Windows with Git Credential
-Manager from https://gitforwindows.org/. Restart GitLuneo if your PATH
-changed. Click “Se connecter avec GitHub”, finish signing in through your
-browser and select the account you want to use. The interface is in French.
+GitHub sign-in works without Git. Click “Se connecter avec GitHub” then
+“Copier le code et ouvrir GitHub”. Enter your code only on
+https://github.com/login/device and authorize GitLuneo. Your repositories
+open automatically. Never share the code.
+
+The installer offers to add Git for Windows only if missing. You can skip
+it for browsing. For local branch operations, clone, push or remote branch
+deletion, run setup again or see https://git-scm.com/install/windows.
+Git commands may require a separate sign-in through Git Credential Manager.
 
 Use Réglages > Compte GitHub to change accounts or disconnect. This clears
 the active GitHub cache and favorites in GitLuneo. Local folders are shared

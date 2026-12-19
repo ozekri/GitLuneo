@@ -33,7 +33,7 @@ foreach ($test in $tests) {
     try {
         if($test -eq 'installed'){
             $setup=(Resolve-Path 'dist\GitLuneo-Setup-x64.exe').Path
-            $p=Start-Process -FilePath $setup -ArgumentList "/S /D=$bin" -WindowStyle Hidden -PassThru
+            $p=Start-Process -FilePath $setup -ArgumentList "/S /NOGIT /D=$bin" -WindowStyle Hidden -PassThru
             if(!$p.WaitForExit(60000) -or $p.ExitCode -ne 0 -or (Get-ItemProperty $key).InstallLocation -ne $bin){throw 'installer'}
             Set-ItemProperty -LiteralPath $key -Name DisplayVersion -Value '0.0.0'
         }
@@ -52,7 +52,8 @@ foreach ($test in $tests) {
         for ($i=0;$i -lt 135;$i++){
             Start-Sleep -Milliseconds 400
             $running=Get-Process -Name GitLuneo -ErrorAction SilentlyContinue | Where-Object Path -eq $exe
-            if ($running -and $running.MainWindowHandle -ne 0 -and $running.Responding -and
+            if ($running -and $running.MainWindowHandle -ne 0 -and
+                $running.MainWindowTitle -eq 'GitLuneo' -and $running.Responding -and
                 !(Get-ChildItem -LiteralPath $bin -Force -Filter '.gitluneo-update*')) {break}
         }
         if (!$running -or !$running.Responding -or $running.MainWindowTitle -ne 'GitLuneo'){throw "Relaunch failed at $test"}

@@ -1,28 +1,131 @@
 //! Account choice is explicit. No network request is made by the welcome page
-//! until the user signs in or selects a cached Git Credential Manager account.
+//! until the user signs in or selects a saved account.
 use super::*;
+use gitluneo::auth::{self, Login, Status};
 
 #[derive(Default)]
 pub(super) struct Picker {
     accounts: Vec<String>,
     loading: bool,
-    needs_git: bool,
-    browser: bool,
+    login: Option<Login>,
+    code: String,
+    opened: bool,
     pub connecting: Option<String>,
     problem: String,
     reset: bool,
 }
 impl Picker {
+    #[cfg(feature = "qa")]
+    pub fn preview_device() -> Self {
+        Self {
+            code: "DEMO-0000".into(),
+            ..Self::default()
+        }
+    }
+    fn authorization(&mut self, status: Status) -> Option<String> {
+        match status {
+            Status::Code(code) => self.code = code,
+            Status::Done(result) => {
+                self.login = None;
+                self.code.clear();
+                self.opened = false;
+                match result {
+                    Ok(login) => {
+                        if !self.accounts.iter().any(|a| a.eq_ignore_ascii_case(&login)) {
+                            self.accounts.insert(0, login.clone());
+                        }
+                        self.problem.clear();
+                        return Some(login);
+                    }
+                    Err(e) => self.problem = e,
+                }
+            }
+        }
+        None
+    }
+    fn device_screen(&mut self, ui: &mut Ui, x: f32, y: f32) {
+        let middle = x + 230.;
+        center(ui, pos2(middle, y + 209.), "Connexion à GitHub", 25., TEXT);
+        if self.code.is_empty() {
+            center(
+                ui,
+                pos2(middle, y + 306.),
+                "Demande du code à GitHub…",
+                15.,
+                MUTED,
+            );
+        } else {
+            center(
+                ui,
+                pos2(middle, y + 249.),
+                "Saisis ce code sur github.com/login/device",
+                15.,
+                MUTED,
+            );
+            let area = rect(x + 94., y + 277., 272., 63.);
+            fill(ui, area, 12., PANEL);
+            center(ui, area.center(), &self.code, 28., ACCENT);
+            if button(
+                ui,
+                rect(x, y + 363., 460., 42.),
+                "open-device",
+                if self.opened {
+                    "Copier le code et rouvrir GitHub"
+                } else {
+                    "Copier le code et ouvrir GitHub"
+                },
+                ic::ARROW_SQUARE_OUT,
+                true,
+            ) {
+                ui.ctx().copy_text(self.code.clone());
+                self.opened = open::that_detached(auth::DEVICE_URL).is_ok();
+                if !self.opened {
+                    self.problem = "Ouvre github.com/login/device dans ton navigateur.".into();
+                }
+            }
+            center(
+                ui,
+                pos2(middle, y + 434.),
+                if self.problem.is_empty() {
+                    "Après validation, tes dépôts s’ouvriront automatiquement."
+                } else {
+                    &self.problem
+                },
+                14.,
+                MUTED,
+            );
+            center(
+                ui,
+                pos2(middle, y + 463.),
+                "Ce code est personnel. Ne le partage pas.",
+                13.,
+                DIM,
+            );
+        }
+        if button(
+            ui,
+            rect(x + 151., y + 494., 158., 34.),
+            "cancel-device",
+            "Annuler",
+            "",
+            false,
+        ) || ui.input(|i| i.key_pressed(Key::Escape))
+        {
+            self.login = None;
+            self.code.clear();
+            self.opened = false;
+            self.problem.clear();
+        }
+    }
+
     pub fn load(work: &Workers) -> Self {
         Self {
-            loading: work.tx.send(Request::Accounts(false)).is_ok(),
+            loading: work.tx.send(Request::Accounts).is_ok(),
             ..Default::default()
         }
     }
     pub fn listed(&mut self, data: Result<Vec<String>, String>) {
-        self.needs_git = !self.browser && data.is_err();
         self.loading = false;
-        self.browser = false;
         match data {
             Ok(accounts) => {
                 self.accounts = accounts;
@@ -96,7 +199,12 @@ impl App {
     }
 
     fn local_mode(&mut self, reset: bool) {
-        let _ = self.work.tx.send(Request::Reset);
+        if !cfg!(test) {
+            let _ = self
+                .work
+                .tx
+                .send(Request::Forget(self.prefs.account.clone(), reset));
+        }
         self.clear_remote();
         if reset {
             self.prefs = Settings::default();
@@ -120,6 +228,13 @@ impl App {
         let connected = !self.snap.login.is_empty();
         let state = self.accounts.as_mut().unwrap();
         let mut choose = None;
+        while let Some(event) = state.login.as_ref().and_then(Login::next_event) {
+            if let Some(user) = state.authorization(event) {
+                let _ = self.work.tx.send(Request::Reset);
+                choose = Some(user);
+                break;
+            }
+        }
         let mut local = false;
         let mut back = false;
         let mut reset = false;
@@ -134,6 +249,10 @@ impl App {
                     .image(self.logo.id(), logo, rect(0., 0., 1., 1.), C::WHITE);
                 bold(ui, pos2(x + 194., y + 20.), "GitLuneo", 24., TEXT);
                 landscape::draw(ui, &self.landscape, rect(x - 25., y + 43., 510., 148.));
+                if state.login.is_some() || !state.code.is_empty() {
+                    state.device_screen(ui, x, y);
+                    return;
+                }
                 if state.reset {
                     center(
                         ui,
@@ -145,7 +264,7 @@ impl App {
                     txt(
                         ui,
                         pos2(x, y + 267.),
-                        "Le cache, les favoris et les réglages seront effacés.",
+                        "Sessions GitLuneo, cache et préférences seront effacés.",
                         15.,
                         TEXT,
                     );
@@ -201,7 +320,7 @@ impl App {
                     font(14., false),
                     MUTED,
                 );
-                if state.browser || state.connecting.is_some() {
+                if choose.is_some() || state.connecting.is_some() {
                     ui.put(
                         rect(x + 217., y + 302., 26., 26.),
                         Spinner::new().size(22.).color(ACCENT),
@@ -209,11 +328,7 @@ impl App {
                     center(
                         ui,
                         pos2(x + 230., y + 362.),
-                        if state.browser {
-                            "Termine la connexion dans ton navigateur."
-                        } else {
-                            "Synchronisation des dépôts…"
-                        },
+                        "Synchronisation des dépôts…",
                         15.,
                         TEXT,
                     );
@@ -285,9 +400,7 @@ impl App {
                         MUTED,
                     );
                 }
-                let login = if state.needs_git {
-                    "Télécharger Git pour Windows"
-                } else if state.accounts.is_empty() {
+                let label = if state.accounts.is_empty() {
                     "Se connecter avec GitHub"
                 } else {
                     "Ajouter ou reconnecter un compte"
@@ -297,21 +410,14 @@ impl App {
                         ui,
                         rect(x, cursor, 460., 42.),
                         "browser",
-                        login,
-                        if state.needs_git {
-                            ic::ARROW_SQUARE_OUT
-                        } else {
-                            ic::GITHUB_LOGO
-                        },
+                        label,
+                        ic::GITHUB_LOGO,
                         true,
                     )
                 {
-                    if state.needs_git {
-                        let _ = open::that("https://gitforwindows.org/");
-                    } else {
-                        state.problem.clear();
-                        state.browser = self.work.tx.send(Request::Accounts(true)).is_ok();
-                    }
+                    state.problem.clear();
+                    state.login = Some(Login::start(ctx.clone()));
+                    ctx.request_repaint();
                 }
                 cursor += 50.;
                 local = button(
@@ -362,7 +468,7 @@ impl App {
                     let info = if connected {
                         "Les dossiers locaux et les comptes de Git restent sur ce PC."
                     } else {
-                        "GitHub.com via Git Credential Manager. Aucun compte requis en local."
+                        "Connexion directe à GitHub. Git n’est pas requis."
                     };
                     ui.painter().text(
                         pos2(x + 230., cursor + 6.),
@@ -378,12 +484,14 @@ impl App {
                 self.busy = true;
                 state.connecting = Some(name);
                 state.problem.clear();
+            } else {
+                state.problem = "Impossible de lancer la synchronisation.".into();
             }
         } else if local || reset {
             self.local_mode(reset);
         } else if back
             || (!first
-                && !state.browser
+                && state.login.is_none()
                 && state.connecting.is_none()
                 && ctx.input(|i| i.key_pressed(Key::Escape)))
         {
@@ -395,6 +503,27 @@ impl App {
 #[cfg(test)]
 mod tests {
     use super::*;
+    #[test]
+    fn device_success_uses_the_verified_account_even_with_an_empty_git_list() {
+        let mut picker = Picker::default();
+        picker.listed(Ok(vec![]));
+        assert!(
+            picker
+                .authorization(Status::Code("ABCD-1234".into()))
+                .is_none()
+        );
+        assert_eq!(
+            picker
+                .authorization(Status::Done(Ok("alice".into())))
+                .as_deref(),
+            Some("alice")
+        );
+        assert!(picker.code.is_empty() && picker.problem.is_empty());
+        assert_eq!(picker.accounts, ["alice"]);
+        picker.authorization(Status::Done(Err("Accès refusé".into())));
+        assert_eq!(picker.problem, "Accès refusé");
+        assert_eq!(picker.accounts, ["alice"]);
+    }
     fn signed_in(ctx: &Context) -> App {
         let mut a = App::new(ctx);
         a.snap.replace_remote(

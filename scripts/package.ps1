@@ -1,6 +1,6 @@
 # Run from a Windows x64 PowerShell 7 shell with Rust, Python 3 and NSIS.
 [CmdletBinding()]
-param([string] $Tag, [string] $Makensis, [switch] $SkipBuild)
+param([string] $Tag, [string] $Makensis, [switch] $SkipBuild, [string] $OutputDirectory)
 $ErrorActionPreference = 'Stop'
 Set-Location -LiteralPath (Split-Path -Parent $PSScriptRoot)
 $repo = (Get-Location).Path
@@ -34,7 +34,10 @@ if (!$Makensis) { $Makensis = (Get-Command makensis.exe -ErrorAction Stop).Sourc
 $mark = Get-ChildItem (Join-Path $release 'build') -Recurse -Filter lune.ico |
     Sort-Object LastWriteTimeUtc -Descending | Select-Object -First 1 -ExpandProperty FullName
 if (!$mark) { throw 'Missing icon' }
-$out = Join-Path $repo 'dist'
+$out = if ($OutputDirectory) { [IO.Path]::GetFullPath($OutputDirectory) } else { Join-Path $repo 'dist' }
+if (Test-Path -LiteralPath (Join-Path $out 'GitLuneo-update.json')) {
+    throw 'Choose a clean output directory. This one contains a signed release.'
+}
 $payload = Join-Path $target ("pack-" + [guid]::NewGuid().ToString("N"))
 New-Item -ItemType Directory -Force -Path $payload,$out | Out-Null
 Copy-Item -LiteralPath $exe -Destination "$payload\GitLuneo.exe"
@@ -43,7 +46,7 @@ Copy-Item -LiteralPath docs\WINDOWS.txt -Destination "$payload\README.txt"
 python scripts/notices.py "$payload\THIRD-PARTY-NOTICES.txt"
 if ($LASTEXITCODE) { throw 'Could not collect notices' }
 Compress-Archive -Path "$payload\*" -DestinationPath "$out\GitLuneo-Portable-x64.zip" -Force -CompressionLevel Optimal
-& $Makensis /V2 "/DVERSION=$version" "/DPAYLOAD=$payload" "/DOUT=$out" "/DMARK=$mark" "$repo\installer\gitluneo.nsi"
+& $Makensis /V2 /INPUTCHARSET UTF8 "/DVERSION=$version" "/DPAYLOAD=$payload" "/DOUT=$out" "/DMARK=$mark" "$repo\installer\gitluneo.nsi"
 if ($LASTEXITCODE) { throw 'NSIS failed' }
 python scripts/verify.py $out
 if ($LASTEXITCODE) { throw 'Release verification failed' }

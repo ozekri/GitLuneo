@@ -32,7 +32,7 @@ $envPath = $env:PATH
 try {
     New-Item -ItemType Directory -Path $env:LOCALAPPDATA | Out-Null
     foreach ($phase in @("Install", "Upgrade")) {
-        Invoke-SetupStep $installer "/S /D=$dest"
+        Invoke-SetupStep $installer "/S /NOGIT /D=$dest"
         $record = Get-ItemProperty -LiteralPath $key
         if ($record.InstallLocation -ne $dest -or $record.DisplayVersion -ne $version) { throw 'Wrong registration' }
         if (!(Test-Path -LiteralPath $shortcut)) { throw 'Missing shortcut' }
@@ -43,7 +43,7 @@ try {
         Write-Output "$phase passed on $version"
     }
     if ($TestWindow) {
-        # Only the test process inherits this isolated, Git-free environment.
+        # Only the test process inherits this isolated environment without Git on PATH.
         $env:PATH = "$env:SystemRoot\System32;$env:SystemRoot"
         $app = Start-Process -FilePath "$dest\GitLuneo.exe" -WindowStyle Hidden -PassThru -WorkingDirectory $root
         $ready = $false
@@ -51,14 +51,15 @@ try {
             Start-Sleep -Milliseconds 100
             $app.Refresh()
             if ($app.HasExited) { break }
-            if ($app.MainWindowHandle -ne 0 -and $app.MainWindowTitle -eq 'GitLuneo') { $ready=$true; break }
+            if ($app.MainWindowHandle -ne 0 -and $app.MainWindowTitle -eq 'GitLuneo' -and $app.Responding) { $ready=$true; break }
         }
         if (!$ready -or !$app.Responding) { throw 'No responsive GitLuneo window' }
         Start-Sleep -Seconds 1
+        $app.Refresh()
         if (!$app.CloseMainWindow() -or !$app.WaitForExit(10000)) { throw 'Could not close the smoke-test window' }
         $env:PATH = $envPath
         if (!(Test-Path -LiteralPath "$env:LOCALAPPDATA\GitLuneo\workspace.sqlite3")) { throw 'Missing isolated state' }
-        Write-Output 'First launch without Git passed'
+        Write-Output 'First launch without Git on PATH passed'
     }
 } finally {
     $env:PATH = $envPath

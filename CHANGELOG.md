@@ -1,5 +1,11 @@
 # Changelog
 
+## 0.4.1
+
+- Sign in directly with a GitHub device code. GitLuneo verifies the account and opens its repositories automatically, even without Git. Previously saved Git accounts remain available.
+- Store GitLuneo sessions in Windows Credential Manager and renew expiring tokens.
+- Detect Git during setup. If missing, offer to install the latest official Git for Windows x64 after checking its SHA-256 digest and Windows publisher signature.
+
 ## 0.4.0
 
 First Windows release candidate.

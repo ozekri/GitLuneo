@@ -14,7 +14,8 @@ use std::{
 };
 
 pub enum Request {
-    Accounts(bool),
+    Accounts,
+    Forget(String, bool),
     Sync(String),
     Focus(String),
     Checks(String),
@@ -107,6 +108,7 @@ impl Session {
         let mut cached = self.0.lock().unwrap_or_else(|e| e.into_inner());
         if let Some((account, api)) = cached.as_ref()
             && user == account
+            && api.fresh()
         {
             return Ok(api.clone());
         }
@@ -126,11 +128,15 @@ fn network(net: Receiver<Request>, out: Port, session: Session) {
                 session.replace(None);
                 user.clear();
             }
-            Request::Accounts(browser) => {
-                if browser {
-                    session.replace(None);
+            Request::Forget(account, all) => {
+                session.replace(None);
+                user.clear();
+                if let Err(e) = crate::auth::forget(&account, all) {
+                    out.send(Event::Error(e.to_string()));
                 }
-                let accounts = github::accounts(browser).map_err(|e| e.to_string());
+            }
+            Request::Accounts => {
+                let accounts = github::accounts().map_err(|e| e.to_string());
                 out.send(Event::Accounts(accounts));
             }
             Request::Sync(account) => {

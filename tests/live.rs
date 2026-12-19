@@ -19,7 +19,7 @@ fn installed_editors() {
 #[ignore = "reads GitHub through the locally authenticated account"]
 fn compare_remote_and_focus() {
     let timer = Instant::now();
-    let api = Api::new(&gitluneo::github::accounts(false).unwrap()[0]).unwrap();
+    let api = Api::new(&gitluneo::github::accounts().unwrap()[0]).unwrap();
     let auth = timer.elapsed();
     let (_, repos) = api.index().unwrap();
     let index = timer.elapsed() - auth;

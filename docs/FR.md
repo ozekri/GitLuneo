@@ -8,8 +8,8 @@ GitLuneo réunit les dépôts de ton compte GitHub et les copies présentes sur 
 
 ## Prise en main
 
-1. Pour utiliser GitHub, installe [Git pour Windows](https://gitforwindows.org/) avec Git Credential Manager. Pour explorer les dossiers de ce PC hors ligne, clique sur **Continuer en local**.
-2. Lance **GitLuneo.exe**, choisis un compte enregistré ou connecte-toi dans le navigateur, puis sélectionne ton compte. Les dépôts accessibles sur GitHub apparaissent même sans clone local, y compris les dépôts privés autorisés pour ton compte.
+1. Installe GitLuneo ou extrais le ZIP complet. La connexion à GitHub fonctionne sans Git. Si Git manque, l’installeur propose de le télécharger pour les opérations locales. Décoche cette option si tu veux seulement consulter tes dépôts.
+2. Lance **GitLuneo.exe** et choisis un compte enregistré ou **Se connecter avec GitHub**. Clique sur **Copier le code et ouvrir GitHub**, colle le code sur [github.com/login/device](https://github.com/login/device) et autorise GitLuneo. L’application ouvre ensuite tes dépôts. Ne partage jamais ce code. Tu peux aussi **Continuer en local**.
 3. Choisis **Ajouter un dossier** ou dépose un dossier de projets sur la fenêtre. Pour plusieurs copies d’un même dépôt, le bouton **Copie** permet de choisir le dossier actif.
 4. Pour explorer le dépôt entier, ouvre **Graphe** et choisis le dépôt. Pour suivre une seule branche, ouvre **Mes dépôts**, puis clique sur le nom de la branche.
 
@@ -60,6 +60,8 @@ Tu peux ouvrir le dossier sans changer de branche ou demander explicitement l’
 
 ### Gérer une branche
 
+Le clonage, les commandes sur les branches locales, le push et la suppression distante nécessitent Git. Pour l’ajouter, relance l’installeur ou utilise [le téléchargement officiel de Git pour Windows](https://git-scm.com/install/windows). Les commandes Git utilisent les identifiants de Git et peuvent demander une authentification distincte.
+
 Ouvre **Branches → …** sur la ligne voulue, ou **Actions** depuis son historique. Vérifie le dépôt, le chemin, la branche source et la destination avant de confirmer.
 
 | Action | Effet et garde-fous |
@@ -104,7 +106,7 @@ Les transitions du graphe suivent les commits visibles quand les colonnes change
 
 ## Comptes et confidentialité
 
-**Réglages → Compte GitHub** permet de se reconnecter, de changer de compte ou de déconnecter GitLuneo. Le changement de compte remplace les données GitHub et efface les favoris. Les dossiers locaux restent suivis. **Effacer mes données** réinitialise également les dossiers suivis et les préférences, sans supprimer les fichiers du PC ni les identifiants gérés par Git.
+**Réglages → Compte GitHub** permet de se reconnecter, de changer de compte ou de déconnecter GitLuneo. Les jetons GitLuneo sont protégés par le gestionnaire d’identifiants Windows. Le changement de compte remplace les données GitHub et efface les favoris. Les dossiers locaux restent suivis. **Effacer mes données** supprime aussi les sessions GitLuneo de ce profil et réinitialise les dossiers suivis et les préférences, sans supprimer les projets ni les identifiants gérés par Git.
 
 ## Actualisation et confidentialité
 

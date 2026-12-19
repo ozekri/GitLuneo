@@ -4,7 +4,7 @@ use crate::{github::Api, local::github_origin};
 use anyhow::{Context, Result, bail, ensure};
 use std::{
     path::{Path, PathBuf},
-    process::{Command, Output, Stdio},
+    process::{Output, Stdio},
 };
 
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -439,11 +439,21 @@ fn push(account: &str, path: &Path, url: &str, head: &Head, previous: Option<&st
 }
 
 fn run(path: &Path, args: &[&str]) -> Result<Output> {
-    let mut c = Command::new("git");
+    let mut c = crate::git_cmd::command()?;
     c.current_dir(path)
         .stdin(Stdio::null())
         .env("GIT_TERMINAL_PROMPT", "0")
-        .env("GCM_INTERACTIVE", "never")
+        .env(
+            "GCM_INTERACTIVE",
+            if args
+                .iter()
+                .any(|a| a.starts_with("credential.https://github.com.username="))
+            {
+                "auto"
+            } else {
+                "never"
+            },
+        )
         .env("LC_ALL", "C")
         .env("GIT_OPTIONAL_LOCKS", "0");
     for var in [
