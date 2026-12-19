@@ -1,12 +1,15 @@
 GitLuneo for Windows x64
 ========================
 
-Start GitLuneo.exe. Choose “Continuer en local” to explore folders on
-your PC. Use “Ajouter un dossier” to select a project folder. No account
+Start GitLuneo.exe. New profiles use English. Choose English or Français
+on the welcome screen or in Settings. GitLuneo remembers your choice.
+
+Choose “Continue locally” to explore folders on
+your PC. Use “Add folder” to select a project folder. No account
 is required for local browsing.
 
-GitHub sign-in works without Git. Click “Se connecter à GitHub”. Keep
-“Lecture seule” to browse, or opt in to remote writes. Open the prefilled
+GitHub sign-in works without Git. Click “Sign in to GitHub”. Keep
+“Read only” to browse, or opt in to remote writes. Open the prefilled
 GitHub form. Select a repository owner and specific repositories, review
 the permissions and generate a fine-grained personal token. Paste it only
 into GitLuneo, confirm, then clear your clipboard. Never share the token.
@@ -18,20 +21,20 @@ it for browsing. For local branch operations, clone, push or remote branch
 deletion, run setup again or see https://git-scm.com/install/windows.
 Remote operations use the selected token. Local Git accounts stay separate.
 
-Use Réglages > Compte GitHub to change accounts or disconnect. This clears
+Use Settings > GitHub account to change accounts or disconnect. This clears
 the active GitHub cache and favorites in GitLuneo. Local folders are shared
-on the same Windows profile. To revoke access, choose “Révoquer l’accès”
+on the same Windows profile. To revoke access, choose “Revoke access”
 and finish by deleting your GitLuneo token on GitHub at
 https://github.com/settings/personal-access-tokens. Disconnecting or
 switching to read-only locally does not reduce a token’s rights on GitHub.
 
 Both editions store local metadata in %LOCALAPPDATA%\GitLuneo. The portable
 edition does not need installation and uses this same Windows profile.
-To clear the cache and settings, choose Réglages > Effacer mes données.
+To clear the cache and settings, choose Settings > Clear my data.
 This does not delete your projects. Uninstallation keeps the cache.
 
-Go to Réglages > Rechercher des mises à jour to check for stable releases.
-Choose Mettre à jour et redémarrer to download, verify and restart.
+Go to Settings > Check for updates to check for stable releases.
+Choose Update and restart to download, verify and restart.
 Keep all four files together in a writable folder. Automatic checks are
 optional and run only while the app is open. Local mode defaults to off.
 For manual upgrades, close GitLuneo and run the new installer or extract

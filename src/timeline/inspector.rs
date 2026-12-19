@@ -28,7 +28,7 @@ impl App {
                 ui,
                 top.left_center() + vec2(33., 0.),
                 if c.parents.len() > 1 {
-                    "Commit de fusion"
+                    tr!("Merge commit", "Commit de fusion")
                 } else {
                     "Commit"
                 },
@@ -40,7 +40,7 @@ impl App {
                 Rect::from_center_size(top.right_center() - vec2(15., 0.), Vec2::splat(29.)),
                 "dismiss-commit",
                 ic::X,
-                "Fermer",
+                tr!("Close", "Fermer"),
                 MUTED,
             );
             ScrollArea::vertical().max_height(280.).show(ui, |ui| {
@@ -49,7 +49,7 @@ impl App {
                 let when = chrono::DateTime::from_timestamp(c.at, 0)
                     .map(|d| {
                         d.with_timezone(&chrono::Local)
-                            .format("%d/%m/%Y à %H:%M")
+                            .format(tr!("%Y-%m-%d at %H:%M", "%d/%m/%Y à %H:%M"))
                             .to_string()
                     })
                     .unwrap_or_default();
@@ -72,10 +72,14 @@ impl App {
                 if graph && !descendants.is_empty() {
                     let count = descendants.len();
                     let title = match (labels.is_empty(), count) {
-                        (true, 1) => "Présent dans 1 branche".to_owned(),
-                        (true, n) => format!("Présent dans {n} branches"),
-                        (false, 1) => "Présent dans 1 autre branche".to_owned(),
-                        (false, n) => format!("Présent dans {n} autres branches"),
+                        (true, 1) => tr!("In 1 branch", "Présent dans 1 branche").to_owned(),
+                        (true, n) => tr_format!("In {n} branches", "Présent dans {n} branches"),
+                        (false, 1) => {
+                            tr!("In 1 other branch", "Présent dans 1 autre branche").to_owned()
+                        }
+                        (false, n) => {
+                            tr_format!("In {n} other branches", "Présent dans {n} autres branches")
+                        }
                     };
                     ui.collapsing(title, |ui| {
                         ui.horizontal_wrapped(|ui| {
@@ -96,7 +100,7 @@ impl App {
                 for (title, ids) in [
                     (
                         if c.parents.len() > 1 {
-                            "Parents de la fusion"
+                            tr!("Merge parents", "Parents de la fusion")
                         } else {
                             "Parent"
                         },
@@ -104,9 +108,9 @@ impl App {
                     ),
                     (
                         if children.len() > 1 {
-                            "Commits enfants"
+                            tr!("Child commits", "Commits enfants")
                         } else {
-                            "Commit enfant"
+                            tr!("Child commit", "Commit enfant")
                         },
                         &children,
                     ),
@@ -118,10 +122,10 @@ impl App {
                     for oid in ids {
                         let j = h.row_index(oid);
                         let color = j.map_or(DIM, |i| palette(h.rows[i].marker()));
-                        let name = h
-                            .commits
-                            .get(oid)
-                            .map_or("Hors de l’historique chargé", |c| c.title.as_str());
+                        let name = h.commits.get(oid).map_or(
+                            tr!("Outside loaded history", "Hors de l’historique chargé"),
+                            |c| c.title.as_str(),
+                        );
                         let (row, response) =
                             ui.allocate_exact_size(vec2(465., 29.), Sense::click());
                         let over = response.hovered() && j.is_some();
@@ -173,7 +177,7 @@ impl App {
                 ui,
                 rect(b.left(), b.top(), 176., 37.),
                 "copyid",
-                "Copier le SHA",
+                tr!("Copy SHA", "Copier le SHA"),
                 ic::COPY,
                 true,
             ) {
@@ -186,7 +190,7 @@ impl App {
                     ui,
                     rect(b.left() + 188., b.top(), 193., 37.),
                     "ghcommit",
-                    "Voir sur GitHub",
+                    tr!("View on GitHub", "Voir sur GitHub"),
                     ic::ARROW_SQUARE_OUT,
                     false,
                 )
@@ -255,7 +259,8 @@ fn reference(ui: &mut Ui, h: &History, j: usize, graph: bool) -> bool {
     if graph {
         response
             .on_hover_cursor(CursorIcon::PointingHand)
-            .on_hover_text(format!(
+            .on_hover_text(tr_format!(
+                "{description}\nView this commit in the branch history",
                 "{description}\nVoir ce commit dans l’historique de la branche"
             ))
             .clicked()

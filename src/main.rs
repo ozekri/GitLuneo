@@ -1,4 +1,7 @@
 #![cfg_attr(all(windows, not(debug_assertions)), windows_subsystem = "windows")]
+#[macro_use]
+extern crate gitluneo;
+use gitluneo::i18n::Language;
 mod account;
 mod actions;
 mod dashboard;
@@ -86,7 +89,7 @@ struct App {
     due: Instant,
     rescan: Instant,
     warning: String,
-    disk_note: String,
+    scan_counts: (usize, usize),
     toast: Option<(Instant, String)>,
     graph_origin: Page,
     saved_graph: Option<timeline::Bookmark>,
@@ -120,7 +123,7 @@ impl App {
         let ((mut prefs, snap), db) = match db {
             Ok((data, db)) => (data, Some(db)),
             Err(e) => {
-                warn = format!("Cache indisponible : {e}");
+                warn = tr_format!("Cache unavailable: {e}", "Cache indisponible : {e}");
                 (Default::default(), None)
             }
         };
@@ -128,6 +131,7 @@ impl App {
         let (mut prefs, snap, db, warn) = (
             Settings {
                 offline: true,
+                language: Some(Language::English),
                 onboarded: true,
                 ..Default::default()
             },
@@ -135,6 +139,12 @@ impl App {
             None,
             String::new(),
         );
+        let language = Language::for_profile(
+            prefs.language,
+            prefs.onboarded || !snap.login.is_empty() || !prefs.roots.is_empty(),
+        );
+        prefs.language = Some(language);
+        language.activate();
         let mut args = std::env::args_os().skip(1);
         while let Some(key) = args.next() {
             if key == "--root"
@@ -197,7 +207,7 @@ impl App {
             due: Instant::now() + Duration::from_secs(30),
             rescan: Instant::now() + Duration::from_secs(30),
             warning: warn,
-            disk_note: String::new(),
+            scan_counts: (0, 0),
             toast: None,
             graph_origin: Page::GraphIndex,
             saved_graph: None,
@@ -222,7 +232,10 @@ impl App {
         if let Some(db) = &self.db
             && let Err(e) = db.save(&self.prefs, &self.snap)
         {
-            self.note(format!("Écriture du cache impossible : {e}"));
+            self.note(tr_format!(
+                "Could not save the cache: {e}",
+                "Écriture du cache impossible : {e}"
+            ));
         }
     }
     fn note(&mut self, msg: String) {
@@ -300,10 +313,14 @@ impl App {
                     self.busy = false;
                     self.write_enabled = false;
                     if result.is_ok() {
-                        self.note("Lecture seule dans GitLuneo. Révoque aussi le jeton d’écriture sur GitHub.".into());
+                        self.note(tr!("Read only in GitLuneo. Revoke the write token on GitHub too.", "Lecture seule dans GitLuneo. Révoque aussi le jeton d’écriture sur GitHub.").into());
                     } else {
                         self.local_mode(false);
-                        self.warning = "Échec du changement. Révoque le jeton sur GitHub.".into();
+                        self.warning = tr!(
+                            "Could not change access. Revoke the token on GitHub.",
+                            "Échec du changement. Révoque le jeton sur GitHub."
+                        )
+                        .into();
                     }
                 }
                 Event::Accounts(result) => {
@@ -327,7 +344,11 @@ impl App {
                             let expected = chosen.as_ref().unwrap_or(&self.prefs.account);
                             if !expected.is_empty() && !login.eq_ignore_ascii_case(expected) {
                                 self.account_error(
-                                    "Compte GitHub inattendu. Reconnecte-toi.".into(),
+                                    tr!(
+                                        "Unexpected GitHub account. Sign in again.",
+                                        "Compte GitHub inattendu. Reconnecte-toi."
+                                    )
+                                    .into(),
                                 );
                                 continue;
                             }
@@ -384,9 +405,10 @@ impl App {
                             }
                         }
                         Ok(_) => self.sync(),
-                        Err(msg) => {
-                            self.note(format!("Actualisation du dépôt indisponible : {msg}"))
-                        }
+                        Err(msg) => self.note(tr_format!(
+                            "Could not refresh repository: {msg}",
+                            "Actualisation du dépôt indisponible : {msg}"
+                        )),
                     }
                 }
                 Event::Scan(roots, locals, skipped, missing) => {
@@ -394,13 +416,7 @@ impl App {
                         continue;
                     }
                     self.scanning = false;
-                    self.disk_note = if missing + skipped > 0 {
-                        format!(
-                            "{skipped} dossiers ignorés (accès ou profondeur), {missing} sans surveillance"
-                        )
-                    } else {
-                        String::new()
-                    };
+                    self.scan_counts = (skipped, missing);
                     self.snap.locals = locals;
                     changed = true;
                 }
@@ -420,14 +436,23 @@ impl App {
                         self.prefs.roots.push(path);
                         self.save();
                         self.scan();
-                        self.note("Recherche des dépôts en cours…".into());
+                        self.note(
+                            tr!(
+                                "Looking for repositories…",
+                                "Recherche des dépôts en cours…"
+                            )
+                            .into(),
+                        );
                     }
                 }
                 Event::Created(Ok(name)) => {
                     self.new_branch = None;
                     self.running = None;
                     self.confirm_exit = false;
-                    self.note(format!("Branche locale « {name} » créée."));
+                    self.note(tr_format!(
+                        "Created local branch “{name}”.",
+                        "Branche locale « {name} » créée."
+                    ));
                 }
                 Event::Delta(key, data) => {
                     if key == self.delta_id {
@@ -560,7 +585,9 @@ impl App {
         let port = self.work.port.clone();
         std::thread::spawn(move || {
             if open::that(target).is_err() {
-                port.send(Event::Error("Ouverture impossible".into()));
+                port.send(Event::Error(
+                    tr!("Could not open", "Ouverture impossible").into(),
+                ));
             }
         });
     }
@@ -596,7 +623,20 @@ impl App {
 }
 
 impl App {
+    fn set_language(&mut self, ctx: &Context, choice: Language) {
+        self.prefs.language = Some(choice);
+        self.toast = None;
+        self.save();
+        ctx.request_repaint();
+    }
+
     fn render(&mut self, ctx: &Context) {
+        // Use the same language for an entire frame, including overlays.
+        if let Some(language) = self.prefs.language
+            && Language::current() != language
+        {
+            language.activate();
+        }
         self.tick(ctx);
         self.update_tick(ctx);
         if self.updates.closing() {

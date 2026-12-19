@@ -9,9 +9,11 @@ GitLuneo réunit les dépôts de ton compte GitHub et les copies présentes sur 
 ## Prise en main
 
 1. Installe GitLuneo ou extrais le ZIP complet. La connexion à GitHub fonctionne sans Git. Si Git manque, l’installeur propose de le télécharger pour les opérations locales. Décoche cette option si tu veux seulement consulter tes dépôts.
-2. Lance **GitLuneo.exe**, puis choisis **Se connecter à GitHub** ou **Continuer en local**. En lecture seule, clique sur **Créer un jeton en lecture seule sur GitHub**. Choisis le propriétaire et les dépôts sur GitHub, vérifie les permissions et clique sur **Generate token**. Colle le jeton uniquement dans GitLuneo, confirme puis vide le presse-papiers. Ne le partage jamais.
+2. Lance **GitLuneo.exe**, sélectionne **Français** en haut à droite, puis choisis **Se connecter à GitHub** ou **Continuer en local**. En lecture seule, clique sur **Créer un jeton en lecture seule sur GitHub**. Choisis le propriétaire et les dépôts sur GitHub, vérifie les permissions et clique sur **Generate token**. Colle le jeton uniquement dans GitLuneo, confirme puis vide le presse-papiers. Ne le partage jamais.
 3. Choisis **Ajouter un dossier** ou dépose un dossier de projets sur la fenêtre. Pour plusieurs copies d’un même dépôt, le bouton **Copie** permet de choisir le dossier actif.
 4. Pour explorer le dépôt entier, ouvre **Graphe** et choisis le dépôt. Pour suivre une seule branche, ouvre **Mes dépôts**, puis clique sur le nom de la branche.
+
+Les nouveaux profils démarrent en anglais. Tu peux changer de langue dans **Settings** ou **Réglages** sans redémarrer. Les profils déjà configurés avant la 0.4.3 restent en français.
 
 Les compteurs de l’accueil servent de raccourcis. Clique sur **Branches** pour ouvrir le choix du dépôt dans le graphe. Les autres compteurs filtrent la liste. Survole un compteur pour en voir le détail.
 

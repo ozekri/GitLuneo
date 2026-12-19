@@ -324,15 +324,15 @@ pub fn age(at: i64) -> String {
     }
     let t = (gitluneo::model::now() - at).max(0);
     match t {
-        0..60 => "À l’instant".into(),
-        60..3600 => format!("Il y a {} min", t / 60),
-        3600..86400 => format!("Il y a {} h", t / 3600),
-        86400..172800 => "Hier".into(),
-        172800..2592000 => format!("Il y a {} j", t / 86400),
+        0..60 => tr!("Just now", "À l’instant").into(),
+        60..3600 => tr_format!("{} min ago", "Il y a {} min", t / 60),
+        3600..86400 => tr_format!("{} h ago", "Il y a {} h", t / 3600),
+        86400..172800 => tr!("Yesterday", "Hier").into(),
+        172800..2592000 => tr_format!("{} d ago", "Il y a {} j", t / 86400),
         _ => chrono::DateTime::from_timestamp(at, 0)
             .map(|t| {
                 t.with_timezone(&chrono::Local)
-                    .format("%d/%m/%Y")
+                    .format(tr!("%Y-%m-%d", "%d/%m/%Y"))
                     .to_string()
             })
             .unwrap_or_default(),
@@ -346,4 +346,51 @@ pub fn empty(ui: &Ui, r: Rect, symbol: &str, title: &str, info: &str) {
     icon(ui, p - vec2(0., 39.), symbol, 34., ACCENT);
     center(ui, p, title, 18., TEXT);
     center(ui, p + vec2(0., 30.), info, 14., MUTED);
+}
+
+pub fn branch_label(name: &str) -> &str {
+    match name {
+        "HEAD détachée" | "(detached HEAD)" => tr!("Detached HEAD", "HEAD détachée"),
+        _ => name,
+    }
+}
+
+// The language names never depend on the current locale. Use stable IDs and
+// fixed widths so the two choices stay in place when the labels change.
+pub fn language_switch(ui: &Ui, origin: Pos2, active: crate::Language) -> Option<crate::Language> {
+    use crate::Language;
+    let bounds = Rect::from_min_size(origin, vec2(164., 34.));
+    panel(ui, bounds, 9., PANEL);
+    let mut picked = None;
+    for (i, (lang, name)) in [
+        (Language::English, "English"),
+        (Language::French, "Français"),
+    ]
+    .into_iter()
+    .enumerate()
+    {
+        let r = rect(origin.x + 3. + i as f32 * 79., origin.y + 3., 79., 28.);
+        let res = hit(ui, r, ("display-language", i)).on_hover_cursor(CursorIcon::PointingHand);
+        let selected = active == lang;
+        if selected || res.hovered() {
+            fill(ui, r, 6., if selected { TINT } else { RAISED });
+        }
+        center(
+            ui,
+            r.center(),
+            name,
+            13.,
+            if selected {
+                ACCENT
+            } else if res.hovered() {
+                TEXT
+            } else {
+                MUTED
+            },
+        );
+        if res.clicked() && !selected {
+            picked = Some(lang);
+        }
+    }
+    picked
 }

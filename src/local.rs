@@ -152,7 +152,7 @@ pub fn inspect(path: &Path) -> Result<Local> {
         out.branch = if head.is_branch() {
             head.shorthand().unwrap_or("").into()
         } else {
-            "HEAD détachée".into()
+            "(detached HEAD)".into()
         };
     }
     // Never run fetch here. Read both loose and packed origin refs and
@@ -268,13 +268,16 @@ impl<'a> HistoryReader<'a> {
 pub fn create_branch(path: &Path, name: &str, from: &str) -> Result<()> {
     ensure!(
         git2::Branch::name_is_valid(name)? && !name.is_empty() && !name.starts_with('-'),
-        "Nom de branche invalide"
+        tr!("Invalid branch name", "Nom de branche invalide")
     );
     let repo = Repository::open(path)?;
-    let commit = repo
-        .find_commit(Oid::from_str(from)?)
-        .context("Commit de départ introuvable")?;
-    repo.branch(name, &commit, false)
-        .context("Création impossible, vérifiez le nom et les droits")?;
+    let commit = repo.find_commit(Oid::from_str(from)?).context(tr!(
+        "Starting commit not found",
+        "Commit de départ introuvable"
+    ))?;
+    repo.branch(name, &commit, false).context(tr!(
+        "Could not create the branch. Check the name and permissions.",
+        "Création impossible, vérifiez le nom et les droits"
+    ))?;
     Ok(())
 }

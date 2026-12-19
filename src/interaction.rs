@@ -152,7 +152,7 @@ fn activity_and_history_remain_single_until_graph_is_opened() {
     h.app.snap.replace_remote("demo".into(), remotes);
     h.app.rebuild();
     h.click(95., 230.);
-    assert_eq!(h.app.snap.changes[0].what, "Branche mise à jour");
+    assert_eq!(h.app.snap.changes[0].what, "branch_updated");
     h.click(463., 218.);
     assert_eq!(h.app.page, Page::Detail);
     assert_eq!(h.app.tab, Tab::History);
@@ -888,5 +888,18 @@ fn privacy_defaults_to_read_only_and_revocation_can_be_cancelled() {
     assert!(h.app.accounts.is_some());
     h.click(600., 527.);
     assert!(h.app.accounts.is_none());
+    assert_eq!(h.app.snap.login, "demo");
+}
+
+#[test]
+fn settings_switches_language_without_resetting_the_workspace() {
+    let mut h = Harness::new();
+    h.app.page = Page::Settings;
+    h.frame(vec![]);
+    h.click(550., 110.);
+    assert_eq!(h.app.prefs.language, Some(Language::French));
+    h.click(465., 110.);
+    assert_eq!(h.app.prefs.language, Some(Language::English));
+    assert_eq!(h.app.page, Page::Settings);
     assert_eq!(h.app.snap.login, "demo");
 }

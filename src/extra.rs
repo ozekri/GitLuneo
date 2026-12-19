@@ -4,7 +4,14 @@ impl App {
         let x = r.left();
         let y = r.top();
         let w = r.width();
-        bold(ui, pos2(x, y + 18.), "Réglages", 31., TEXT);
+        bold(ui, pos2(x, y + 18.), tr!("Settings", "Réglages"), 31., TEXT);
+        if let Some(lang) = language_switch(
+            ui,
+            pos2(x + 164., y + 1.),
+            self.prefs.language.unwrap_or_default(),
+        ) {
+            self.set_language(ui.ctx(), lang);
+        }
         self.update_settings(ui, r);
         let auth = rect(x, y + 62., w, 166.);
         fill(ui, auth, 13., PANEL);
@@ -28,13 +35,25 @@ impl App {
         badge(ui, pos2(x + 22., y + 133.), status, color);
         let description = if self.warning.is_empty() {
             if self.snap.login.is_empty() {
-                "Lecture seule par défaut. Tu choisis les dépôts et les droits sur GitHub."
+                tr!(
+                    "Read only by default. Choose repositories and permissions on GitHub.",
+                    "Lecture seule par défaut. Tu choisis les dépôts et les droits sur GitHub."
+                )
             } else if !self.prefs.fine_grained {
-                "Ancien accès désactivé. Choisis un nouveau jeton pour te reconnecter."
+                tr!(
+                    "Previous access disabled. Choose a new token to reconnect.",
+                    "Ancien accès désactivé. Choisis un nouveau jeton pour te reconnecter."
+                )
             } else if self.write_enabled {
-                "Écriture activée pour les dépôts autorisés par ton jeton."
+                tr!(
+                    "Write access enabled for repositories authorized by your token.",
+                    "Écriture activée pour les dépôts autorisés par ton jeton."
+                )
             } else {
-                "Lecture seule dans GitLuneo. Tes opérations locales restent disponibles."
+                tr!(
+                    "Read only in GitLuneo. Local Git operations are still available.",
+                    "Lecture seule dans GitLuneo. Tes opérations locales restent disponibles."
+                )
             }
         } else {
             &self.warning
@@ -55,7 +74,7 @@ impl App {
                 rect(r.right() - 314., y + 81., 125., 36.),
                 "pause",
                 if self.prefs.offline {
-                    "Reprendre"
+                    tr!("Resume", "Reprendre")
                 } else {
                     "Pause"
                 },
@@ -68,7 +87,13 @@ impl App {
             )
         {
             if self.busy || self.running.is_some() {
-                self.note("Attends la fin de l’opération en cours.".into());
+                self.note(
+                    tr!(
+                        "Wait for the current operation to finish.",
+                        "Attends la fin de l’opération en cours."
+                    )
+                    .into(),
+                );
             } else {
                 self.prefs.offline = !self.prefs.offline;
                 self.stop_history();
@@ -85,9 +110,9 @@ impl App {
             rect(r.right() - 178., y + 81., 156., 36.),
             "login",
             if self.snap.login.is_empty() {
-                "Se connecter"
+                tr!("Sign in", "Se connecter")
             } else {
-                "Compte GitHub"
+                tr!("GitHub account", "Compte GitHub")
             },
             ic::GITHUB_LOGO,
             self.snap.login.is_empty(),
@@ -98,7 +123,7 @@ impl App {
             ui,
             rect(x + 20., y + 179., 205., 33.),
             "privacy",
-            "Confidentialité et accès",
+            tr!("Privacy and access", "Confidentialité et accès"),
             ic::LOCK_SIMPLE,
             false,
         ) {
@@ -110,7 +135,7 @@ impl App {
                     ui,
                     rect(x + 235., y + 179., 183., 33.),
                     "restrict",
-                    "Passer en lecture seule",
+                    tr!("Switch to read only", "Passer en lecture seule"),
                     "",
                     false,
                 )
@@ -128,7 +153,7 @@ impl App {
                 ui,
                 rect(r.right() - 181., y + 179., 160., 33.),
                 "revoke",
-                "Révoquer l’accès",
+                tr!("Revoke access", "Révoquer l’accès"),
                 ic::SIGN_OUT,
                 false,
             ) {
@@ -136,12 +161,18 @@ impl App {
             }
         }
         let top = y + 246.;
-        bold(ui, pos2(x, top + 18.), "Dossiers suivis", 20., TEXT);
+        bold(
+            ui,
+            pos2(x, top + 18.),
+            tr!("Tracked folders", "Dossiers suivis"),
+            20.,
+            TEXT,
+        );
         if button(
             ui,
             rect(r.right() - 310., top, 118., 36.),
             "scan",
-            "Analyser",
+            tr!("Scan", "Analyser"),
             ic::ARROW_CLOCKWISE,
             false,
         ) {
@@ -151,7 +182,7 @@ impl App {
             ui,
             rect(r.right() - 181., top, 181., 36.),
             "addroot",
-            "Ajouter un dossier",
+            tr!("Add folder", "Ajouter un dossier"),
             ic::FOLDER_PLUS,
             true,
         ) {
@@ -160,14 +191,23 @@ impl App {
         txt(
             ui,
             pos2(x, top + 59.),
-            "Glisse un dossier ici. Le retirer de la liste conserve tous ses fichiers.",
+            tr!(
+                "Drop a folder here. Removing it from the list keeps all files on disk.",
+                "Glisse un dossier ici. Le retirer de la liste conserve tous ses fichiers."
+            ),
             14.,
             MUTED,
         );
         let list = rect(x, top + 86., w, (r.bottom() - top - 179.).max(60.));
         rule(ui, list.left_top(), list.right_top());
         if self.prefs.roots.is_empty() {
-            center(ui, list.center(), "Aucun dossier suivi", 15., DIM);
+            center(
+                ui,
+                list.center(),
+                tr!("No tracked folders", "Aucun dossier suivi"),
+                15.,
+                DIM,
+            );
         }
         let mut remove = None;
         rows(
@@ -198,7 +238,11 @@ impl App {
                 txt(
                     ui,
                     pos2(r.right() - 130., y),
-                    &format!("{count} dépôt{}", if count == 1 { "" } else { "s" }),
+                    &tr_format!(
+                        "{count} repo{}",
+                        "{count} dépôt{}",
+                        if count == 1 { "" } else { "s" }
+                    ),
                     13.,
                     MUTED,
                 );
@@ -207,7 +251,7 @@ impl App {
                     rect(r.right() - 46., y - 16., 32., 32.),
                     ("remove", i),
                     ic::X,
-                    "Arrêter de suivre ce dossier",
+                    tr!("Stop tracking this folder", "Arrêter de suivre ce dossier"),
                     DIM,
                 ) {
                     remove = Some(i);
@@ -219,16 +263,29 @@ impl App {
             self.save();
             self.scan();
         }
+        let (skipped, missing) = self.scan_counts;
         let text = if self.scanning {
-            "Analyse locale…"
+            tr!("Scanning folders…", "Analyse locale…")
         } else if self.prefs.roots.is_empty() {
-            "Ajoute un dossier pour suivre les branches locales de ce PC."
+            tr!(
+                "Add a folder to track local branches on this PC.",
+                "Ajoute un dossier pour suivre les branches locales de ce PC."
+            )
         } else if self.prefs.offline {
-            "GitHub en pause, surveillance locale active"
-        } else if self.disk_note.is_empty() {
-            "Surveillance locale active, actualisation de GitHub toutes les 2 minutes"
+            tr!(
+                "GitHub paused, watching local folders",
+                "GitHub en pause, surveillance locale active"
+            )
+        } else if skipped == 0 && missing == 0 {
+            tr!(
+                "Watching local folders and refreshing GitHub every 2 minutes",
+                "Surveillance locale active, actualisation de GitHub toutes les 2 minutes"
+            )
         } else {
-            &self.disk_note
+            &tr_format!(
+                "Folders skipped (access or depth limits): {skipped}. Unwatched: {missing}",
+                "{skipped} dossiers ignorés (accès ou profondeur), {missing} sans surveillance"
+            )
         };
         clip(ui, pos2(x, list.bottom() + 23.), w, text, 13., MUTED, false);
         let bottom = r.bottom() - 14.;
@@ -243,7 +300,7 @@ impl App {
             ui,
             rect(r.right() - 385., bottom - 16., 194., 32.),
             "reset-data",
-            "Effacer mes données",
+            tr!("Clear my data", "Effacer mes données"),
             ic::TRASH,
             false,
         ) {
@@ -253,7 +310,7 @@ impl App {
             ui,
             rect(r.right() - 181., bottom - 16., 181., 32.),
             "cache",
-            "Ouvrir le cache",
+            tr!("Open cache", "Ouvrir le cache"),
             ic::HARD_DRIVE,
             false,
         ) && let Ok(p) = gitluneo::cache::folder()
@@ -266,13 +323,13 @@ impl App {
         let x = r.left();
         let y = r.top();
         let w = r.width();
-        bold(ui, pos2(x, y + 18.), "Activité", 31., TEXT);
+        bold(ui, pos2(x, y + 18.), tr!("Activity", "Activité"), 31., TEXT);
         let mut left = x;
         for (scope, label, width) in [
-            (Scope::All, "Tout", 65.),
+            (Scope::All, tr!("All", "Tout"), 65.),
             (Scope::Branches, "Branches", 104.),
             (Scope::Cloud, "GitHub", 88.),
-            (Scope::Local, "Ce PC", 76.),
+            (Scope::Local, tr!("This PC", "Ce PC"), 76.),
         ] {
             let area = rect(left, y + 45., width, 32.);
             let res = hit(ui, area, ("feed", label));
@@ -300,16 +357,11 @@ impl App {
                 if self.feed == Scope::Branches && c.branch.is_empty() {
                     continue;
                 }
-                let (glyph, color) = match c.what.as_str() {
-                    "Branche supprimée" => (ic::TRASH, RED),
-                    "Branche créée" => (ic::GIT_BRANCH, MINT),
-                    "Nouveau dépôt" => (ic::BOOK_BOOKMARK, BLUE),
-                    _ => (ic::GIT_BRANCH, ACCENT),
-                };
+                let (glyph, color, note) = activity_label(&c.what);
                 items.push(FeedEvent {
                     at: c.at,
                     full: &c.full,
-                    note: &c.what,
+                    note,
                     glyph,
                     color,
                     branch: &c.branch,
@@ -325,7 +377,7 @@ impl App {
                 items.push(FeedEvent {
                     at: g.pushed,
                     full: &g.full,
-                    note: "Dernier push sur GitHub",
+                    note: tr!("Latest push on GitHub", "Dernier push sur GitHub"),
                     glyph: ic::CLOUD_ARROW_UP,
                     color: BLUE,
                     branch: "",
@@ -343,7 +395,7 @@ impl App {
                     items.push(FeedEvent {
                         at: l.updated,
                         full: r.full(),
-                        note: "Dernier commit local",
+                        note: tr!("Latest local commit", "Dernier commit local"),
                         glyph: ic::GIT_COMMIT,
                         color: MINT,
                         branch,
@@ -361,8 +413,11 @@ impl App {
                 ui,
                 list,
                 ic::PULSE,
-                "Aucune activité",
-                "Les changements détectés apparaîtront ici.",
+                tr!("No activity", "Aucune activité"),
+                tr!(
+                    "Changes will appear here as GitLuneo detects them.",
+                    "Les changements détectés apparaîtront ici."
+                ),
             );
             return;
         }
@@ -376,7 +431,7 @@ impl App {
             |ui, i, row| {
                 let e = &items[i];
                 let label = if e.local.is_some() || e.branch.is_empty() {
-                    e.branch.to_owned()
+                    branch_label(e.branch).to_owned()
                 } else {
                     let repo = self
                         .repos
@@ -396,13 +451,13 @@ impl App {
                 };
                 let cy = row.center().y;
                 let response = hit(ui, row, ("event", i)).on_hover_text(if e.branch.is_empty() {
-                    format!("Historique de {}", e.full)
+                    tr_format!("History of {}", "Historique de {}", e.full)
                 } else {
                     format!(
                         "{}  /  {}\n{}",
                         e.full,
                         label,
-                        e.tip.unwrap_or("Afficher les commits")
+                        e.tip.unwrap_or(tr!("View commits", "Afficher les commits"))
                     )
                 });
                 surface(ui, &response, row, false, BG);
@@ -509,7 +564,7 @@ impl App {
             let e = &items[i];
             if let Some((key, copy)) = e.local {
                 let key = key.to_owned();
-                let name = e.branch.to_owned();
+                let name = branch_label(e.branch).to_owned();
                 self.select(key);
                 self.copy = copy;
                 self.compare();
@@ -527,7 +582,7 @@ impl App {
             } else {
                 let (full, branch, tip) = (
                     e.full.to_owned(),
-                    e.branch.to_owned(),
+                    branch_label(e.branch).to_owned(),
                     e.tip.map(str::to_owned),
                 );
                 self.open_change(&full, &branch, tip.as_deref());
@@ -553,4 +608,43 @@ struct FeedEvent<'a> {
     branch: &'a str,
     tip: Option<&'a str>,
     local: Option<(&'a str, usize)>,
+}
+
+// Versions up to 0.4.2 wrote French labels into the activity cache.
+fn activity_label(kind: &str) -> (&'static str, C, &str) {
+    match kind {
+        "branch_deleted" | "Branche supprimée" => {
+            (ic::TRASH, RED, tr!("Branch deleted", "Branche supprimée"))
+        }
+        "branch_created" | "Branche créée" => {
+            (ic::GIT_BRANCH, MINT, tr!("Branch created", "Branche créée"))
+        }
+        "repository_added" | "Nouveau dépôt" => (
+            ic::BOOK_BOOKMARK,
+            BLUE,
+            tr!("New repository", "Nouveau dépôt"),
+        ),
+        "branch_updated" | "Branche mise à jour" | "update" => (
+            ic::GIT_BRANCH,
+            ACCENT,
+            tr!("Branch updated", "Branche mise à jour"),
+        ),
+        other => (ic::GIT_BRANCH, ACCENT, other),
+    }
+}
+
+#[test]
+fn activity_accepts_legacy_labels_and_leaves_unknown_text_intact() {
+    for (old, key) in [
+        ("Branche mise à jour", "branch_updated"),
+        ("Branche créée", "branch_created"),
+        ("Branche supprimée", "branch_deleted"),
+        ("Nouveau dépôt", "repository_added"),
+    ] {
+        let (icon, color, _) = activity_label(old);
+        let (new_icon, new_color, text) = activity_label(key);
+        assert_eq!((icon, color), (new_icon, new_color));
+        assert_ne!(text, key);
+    }
+    assert_eq!(activity_label("custom").2, "custom");
 }

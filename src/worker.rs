@@ -94,7 +94,7 @@ impl Workers {
         let out = self.port.clone();
         thread::spawn(move || {
             if let Some(folder) = rfd::FileDialog::new()
-                .set_title("Dossier de projets Git")
+                .set_title(tr!("Git projects folder", "Dossier de projets Git"))
                 .pick_folder()
             {
                 out.send(Event::Folder(folder));
@@ -158,7 +158,10 @@ fn network(net: Receiver<Request>, out: Port, session: Session) {
                             (api, name, Some(grant))
                         }
                         Request::Sync(account) => {
-                            anyhow::ensure!(!account.is_empty(), "Choisis un compte GitHub.");
+                            anyhow::ensure!(
+                                !account.is_empty(),
+                                tr!("Choose a GitHub account.", "Choisis un compte GitHub.")
+                            );
                             let api = session.connect(&account)?;
                             (api, account, None)
                         }
@@ -167,7 +170,10 @@ fn network(net: Receiver<Request>, out: Port, session: Session) {
                     let (login, remotes) = api.index()?;
                     anyhow::ensure!(
                         account.eq_ignore_ascii_case(&login),
-                        "Le compte GitHub actif a changé. Vérifie ton choix."
+                        tr!(
+                            "The active GitHub account changed. Check your selection.",
+                            "Le compte GitHub actif a changé. Vérifie ton choix."
+                        )
                     );
                     // A failed login must not replace a previously working credential.
                     if let Some(grant) = grant {

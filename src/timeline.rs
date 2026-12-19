@@ -136,11 +136,11 @@ fn tip_color(h: &History, i: usize) -> C {
 }
 fn source_text(s: Source) -> &'static str {
     match s {
-        Source::Pc => "Locale",
+        Source::Pc => tr!("Local", "Locale"),
         Source::GitHub => "GitHub",
-        Source::Tracking => "Dernier fetch",
-        Source::Live => "État GitHub",
-        Source::Past => "Dernier commit connu",
+        Source::Tracking => tr!("Last fetch", "Dernier fetch"),
+        Source::Live => tr!("GitHub state", "État GitHub"),
+        Source::Past => tr!("Last known commit", "Dernier commit connu"),
     }
 }
 fn glyph(s: Source) -> &'static str {
@@ -390,13 +390,24 @@ impl App {
         } else if let Some(b) = branches.iter().find(|b| b.name == name) {
             self.history_for(&repo, b, true);
             self.note(if b.tracking_only() {
-                "Branche retirée sur GitHub, dernier fetch".into()
+                tr!(
+                    "Deleted on GitHub, last fetch",
+                    "Branche retirée sur GitHub, dernier fetch"
+                )
+                .into()
             } else {
-                "Branche retirée sur GitHub, historique local".into()
+                tr!(
+                    "Deleted on GitHub, local history",
+                    "Branche retirée sur GitHub, historique local"
+                )
+                .into()
             });
         } else {
             self.show_graph(&repo, Page::Activity, None);
-            self.note(format!("« {name} » n’est plus disponible."));
+            self.note(tr_format!(
+                "“{name}” is no longer available.",
+                "« {name} » n’est plus disponible."
+            ));
         }
     }
 
@@ -463,8 +474,11 @@ impl App {
                         ui,
                         r,
                         ic::GIT_BRANCH,
-                        "Aucune branche",
-                        "Crée un premier commit pour commencer l’historique.",
+                        tr!("No branches", "Aucune branche"),
+                        tr!(
+                            "Create a first commit to start the history.",
+                            "Crée un premier commit pour commencer l’historique."
+                        ),
                     );
                     return;
                 }
@@ -484,11 +498,10 @@ impl App {
         if e.stale && !past || e.problem.is_some() {
             let line = rect(r.left(), r.top(), r.width(), 31.);
             fill(ui, line, 6., tint(GOLD, BG, 0.12));
-            let msg = self
-                .explorer
-                .problem
-                .as_deref()
-                .unwrap_or("Les branches ont changé. Clique ici pour actualiser.");
+            let msg = self.explorer.problem.as_deref().unwrap_or(tr!(
+                "Branches have changed. Click to refresh.",
+                "Les branches ont changé. Clique ici pour actualiser."
+            ));
             clip(
                 ui,
                 line.left_center() + vec2(12., 0.),
@@ -573,7 +586,10 @@ impl Finder {
             TextEdit::singleline(&mut self.text)
                 .id(id)
                 .hint_text(if full {
-                    "Chercher dans les commits   Ctrl F"
+                    tr!(
+                        "Search commits   Ctrl F",
+                        "Chercher dans les commits   Ctrl F"
+                    )
                 } else {
                     "Commit   Ctrl F"
                 })
@@ -592,7 +608,7 @@ impl Finder {
                 Rect::from_center_size(r.right_center() - vec2(15., 0.), Vec2::splat(22.)),
                 "clear-find",
                 ic::X,
-                "Effacer",
+                tr!("Clear", "Effacer"),
                 DIM,
             )
         {
@@ -629,7 +645,7 @@ impl Finder {
                 Rect::from_center_size(r.right_center() - vec2(65., 0.), Vec2::splat(23.)),
                 "prev",
                 ic::CARET_UP,
-                "Précédent   Maj+Entrée",
+                tr!("Previous   Shift+Enter", "Précédent   Maj+Entrée"),
                 MUTED,
             );
             next |= tool(
@@ -637,7 +653,7 @@ impl Finder {
                 Rect::from_center_size(r.right_center() - vec2(40., 0.), Vec2::splat(23.)),
                 "next",
                 ic::CARET_DOWN,
-                "Suivant   Entrée",
+                tr!("Next   Enter", "Suivant   Entrée"),
                 MUTED,
             );
         }

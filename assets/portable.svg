@@ -1,6 +1,6 @@
 <svg xmlns="http://www.w3.org/2000/svg" width="162" height="46" viewBox="0 0 162 46" role="img" aria-labelledby="label">
-  <title id="label">ZIP portable</title>
+  <title id="label">Portable ZIP</title>
   <rect x=".5" y=".5" width="161" height="45" rx="9" fill="#21262d" stroke="#48515b"/>
   <path d="M26 14v12m-5-5 5 5 5-5m-13 6v3a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2v-3" fill="none" stroke="#75e6cb" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/>
-  <text x="94" y="28" text-anchor="middle" font-family="Segoe UI, Helvetica, Arial, sans-serif" font-size="15" font-weight="600" fill="#f3f5f7">ZIP portable</text>
+  <text x="94" y="28" text-anchor="middle" font-family="Segoe UI, Helvetica, Arial, sans-serif" font-size="15" font-weight="600" fill="#f3f5f7">Portable ZIP</text>
 </svg>

@@ -1,8 +1,8 @@
 <svg xmlns="http://www.w3.org/2000/svg" width="258" height="46" viewBox="0 0 258 46" role="img" aria-labelledby="label">
-  <title id="label">Installer pour Windows x64</title>
+  <title id="label">Install for Windows x64</title>
   <rect x=".5" y=".5" width="257" height="45" rx="9" fill="#75e6cb" stroke="#50cab0"/>
   <g fill="#0d2823">
     <path d="M17 14h8v8h-8zM27 14h8v8h-8zM17 24h8v8h-8zM27 24h8v8h-8z"/>
-    <text x="146" y="28" text-anchor="middle" font-family="Segoe UI, Helvetica, Arial, sans-serif" font-size="15" font-weight="600">Installer pour Windows x64</text>
+    <text x="146" y="28" text-anchor="middle" font-family="Segoe UI, Helvetica, Arial, sans-serif" font-size="15" font-weight="600">Install for Windows x64</text>
   </g>
 </svg>

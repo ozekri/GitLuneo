@@ -105,7 +105,7 @@ impl Updater {
                 })?;
                 anyhow::ensure!(
                     !cancel.load(Ordering::Relaxed) && post(Event::Preparing),
-                    "Annulé."
+                    tr!("Canceled.", "Annulé.")
                 );
                 install::prepare(&offer, &bytes)
             })();
@@ -134,7 +134,9 @@ impl Updater {
                 Err(TryRecvError::Empty) => break,
                 Err(TryRecvError::Disconnected) => {
                     self.rx = None;
-                    self.phase = Phase::Message("Vérification interrompue.".into());
+                    self.phase = Phase::Message(
+                        tr!("Check interrupted.", "Vérification interrompue.").into(),
+                    );
                     break;
                 }
             };
@@ -149,8 +151,13 @@ impl Updater {
                         }
                         Ok(None) => {
                             self.offer = None;
-                            self.phase =
-                                Phase::Message("Tu utilises la dernière version stable.".into());
+                            self.phase = Phase::Message(
+                                tr!(
+                                    "You're using the latest stable version.",
+                                    "Tu utilises la dernière version stable."
+                                )
+                                .into(),
+                            );
                         }
                         Err(e) => self.failure(e),
                     }
@@ -160,8 +167,13 @@ impl Updater {
                 Event::Prepared(result) => {
                     self.rx = None;
                     if !free {
-                        self.phase =
-                            Phase::Message("Termine l’opération en cours, puis réessaie.".into());
+                        self.phase = Phase::Message(
+                            tr!(
+                                "Finish the current operation, then try again.",
+                                "Termine l’opération en cours, puis réessaie."
+                            )
+                            .into(),
+                        );
                         continue;
                     }
                     match result.and_then(|ticket| ticket.approve()) {
@@ -209,18 +221,32 @@ impl Updater {
             ACCENT,
         );
         if !compact {
-            bold(ui, pos2(54., area.top() + 21.), "Mise à jour", 14., ACCENT);
+            bold(
+                ui,
+                pos2(54., area.top() + 21.),
+                tr!("Update", "Mise à jour"),
+                14.,
+                ACCENT,
+            );
             clip(
                 ui,
                 pos2(54., area.top() + 42.),
                 area.width() - 47.,
-                &format!("{}   {:.1} Mo", offer.tag, offer.size as f32 / 1e6),
+                &tr_format!(
+                    "{}   {:.1} MB",
+                    "{}   {:.1} Mo",
+                    offer.tag,
+                    offer.size as f32 / 1e6
+                ),
                 12.5,
                 TEXT,
                 false,
             );
         }
-        if resp.on_hover_text("Afficher la mise à jour").clicked() {
+        if resp
+            .on_hover_text(tr!("View update", "Afficher la mise à jour"))
+            .clicked()
+        {
             if self.rx.is_none() {
                 self.phase = Phase::Idle;
             }
@@ -238,26 +264,26 @@ impl Updater {
         let modal = actions::dialog("updates").show(ctx, |ui| {
             ui.set_width(386.);
             ui.spacing_mut().item_spacing = vec2(10., 14.);
-            ui.heading("Mises à jour");
+            ui.heading(tr!("Updates", "Mises à jour"));
             match &self.phase {
                 Phase::Checking => {
-                    ui.label("Recherche sur GitHub…");
+                    ui.label(tr!("Checking GitHub…", "Recherche sur GitHub…"));
                 }
                 Phase::Message(s) => {
                     ui.label(RichText::new(s).size(15.).color(TEXT));
                 }
                 Phase::Idle => {
                     if let Some(offer) = &self.offer {
-                        let title = format!("GitLuneo {}    {:.1} Mo", offer.tag, offer.size as f32 / 1e6);
+                        let title = tr_format!("GitLuneo {}    {:.1} MB", "GitLuneo {}    {:.1} Mo", offer.tag, offer.size as f32 / 1e6);
                         ui.label(RichText::new(title).color(ACCENT).size(17.).strong());
-                        ui.label("GitLuneo vérifiera les fichiers et redémarrera automatiquement. Tes réglages seront conservés.");
+                        ui.label(tr!("GitLuneo will verify the files and restart automatically. Your settings will be preserved.", "GitLuneo vérifiera les fichiers et redémarrera automatiquement. Tes réglages seront conservés."));
                         if !free {
-                            ui.label(RichText::new("Attends la fin de l’opération en cours.").color(GOLD));
+                            ui.label(RichText::new(tr!("Wait for the current operation to finish.", "Attends la fin de l’opération en cours.")).color(GOLD));
                         }
                         ui.horizontal(|ui| {
-                            later = ui.add_sized([120., 38.], Button::new("Plus tard").fill(RAISED)).clicked();
+                            later = ui.add_sized([120., 38.], Button::new(tr!("Later", "Plus tard")).fill(RAISED)).clicked();
                             ui.add_enabled_ui(free, |ui| {
-                                let label = RichText::new("Mettre à jour et redémarrer").strong().color(SIDE);
+                                let label = RichText::new(tr!("Update and restart", "Mettre à jour et redémarrer")).strong().color(SIDE);
                                 start = ui.add_sized([252., 38.], Button::new(label).fill(ACCENT)).clicked();
                             });
                         });
@@ -266,21 +292,21 @@ impl Updater {
                 }
                 Phase::Downloading(n) => {
                     let size = self.offer.as_ref().map_or(1, |o| o.size);
-                    ui.label(format!("Téléchargement    {:.1} / {:.1} Mo", *n as f32 / 1e6, size as f32 / 1e6));
+                    ui.label(tr_format!("Downloading    {:.1} / {:.1} MB", "Téléchargement    {:.1} / {:.1} Mo", *n as f32 / 1e6, size as f32 / 1e6));
                     ui.add(ProgressBar::new(*n as f32 / size as f32).fill(ACCENT).show_percentage());
                 }
                 Phase::Preparing => {
-                    ui.label("Vérification des fichiers et sauvegarde…");
+                    ui.label(tr!("Verifying files and creating a backup…", "Vérification des fichiers et sauvegarde…"));
                 }
                 Phase::Closing => {
-                    ui.label("Redémarrage…");
+                    ui.label(tr!("Restarting…", "Redémarrage…"));
                 }
             }
             if !locked {
                 let label = if matches!(self.phase, Phase::Downloading(_)) {
-                    "Annuler"
+                    tr!("Cancel", "Annuler")
                 } else {
-                    "Fermer"
+                    tr!("Close", "Fermer")
                 };
                 later = ui.add_sized([386., 36.], Button::new(label).fill(RAISED)).clicked();
             }
@@ -314,11 +340,11 @@ impl App {
             area,
             "update-check",
             if checking {
-                "Recherche en cours…"
+                tr!("Checking…", "Recherche en cours…")
             } else if offer {
-                "Mise à jour disponible"
+                tr!("Update available", "Mise à jour disponible")
             } else {
-                "Rechercher des mises à jour"
+                tr!("Check for updates", "Rechercher des mises à jour")
             },
             if offer {
                 ic::DOWNLOAD_SIMPLE
@@ -339,10 +365,12 @@ impl App {
         let mut auto = self.auto_updates();
         let control = Checkbox::new(
             &mut auto,
-            RichText::new("Automatique").color(MUTED).size(13.),
+            RichText::new(tr!("Automatic", "Automatique"))
+                .color(MUTED)
+                .size(13.),
         );
-        let response = ui.put(rect(r.right() - 394., r.top() + 1., 137., 34.), control);
-        if response.on_hover_text("Recherche sur GitHub au démarrage puis toutes les 6 heures. Si tu coches cette case, la recherche reste active en mode local.").changed() {
+        let response = ui.put(rect(r.right() - 351., r.top() + 1., 100., 34.), control);
+        if response.on_hover_text(tr!("Check GitHub at startup and every 6 hours. When enabled, checks also run in local mode.", "Recherche sur GitHub au démarrage puis toutes les 6 heures. Si tu coches cette case, la recherche reste active en mode local.")).changed() {
             self.prefs.auto_updates = Some(auto);
             if auto {
                 self.updates.start(ui.ctx())
@@ -356,7 +384,7 @@ impl App {
 impl Updater {
     pub fn preview(&mut self, step: u8) {
         self.offer = Some(Offer {
-            tag: "v0.4.2".into(),
+            tag: "v0.4.4".into(),
             size: 4_950_000,
             hash: [0; 32],
             document: vec![],

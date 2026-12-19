@@ -21,13 +21,19 @@ fn check(ok: i32) -> Result<bool> {
     if e.raw_os_error() == Some(ERROR_NOT_FOUND as i32) {
         return Ok(false);
     }
-    Err(e).context("Le gestionnaire d’identifiants Windows est indisponible.")
+    Err(e).context(tr!(
+        "Windows Credential Manager is unavailable.",
+        "Le gestionnaire d’identifiants Windows est indisponible."
+    ))
 }
 
 pub(super) fn write(account: &str, data: &mut [u8]) -> Result<()> {
     ensure!(
         !data.is_empty() && data.len() <= CRED_MAX_CREDENTIAL_BLOB_SIZE as usize,
-        "Session GitHub trop volumineuse."
+        tr!(
+            "The GitHub session is too large to save.",
+            "Session GitHub trop volumineuse."
+        )
     );
     let mut name = target(account);
     let mut user = wide(account);
@@ -43,7 +49,10 @@ pub(super) fn write(account: &str, data: &mut [u8]) -> Result<()> {
     // SAFETY: all backing buffers remain live for the synchronous call.
     ensure!(
         check(unsafe { CredWriteW(&item, 0) })?,
-        "Enregistrement de la session impossible."
+        tr!(
+            "Could not save the session.",
+            "Enregistrement de la session impossible."
+        )
     );
     Ok(())
 }

@@ -1,3 +1,5 @@
+#[macro_use]
+pub mod i18n;
 pub mod auth;
 pub mod cache;
 pub mod editor;

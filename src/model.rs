@@ -17,6 +17,7 @@ pub struct Settings {
     pub account: String,
     pub onboarded: bool,
     pub fine_grained: bool,
+    pub language: Option<crate::i18n::Language>,
     pub editor: crate::editor::Editor,
     pub compact: bool,
     pub auto_updates: Option<bool>,
@@ -96,16 +97,16 @@ impl Snapshot {
                 if let Some(old) = previous.get(&repo.full) {
                     for (name, oid) in &repo.heads {
                         match old.heads.get(name) {
-                            None => push(name, "Branche créée"),
-                            Some(before) if before != oid => push(name, "Branche mise à jour"),
+                            None => push(name, "branch_created"),
+                            Some(before) if before != oid => push(name, "branch_updated"),
                             _ => (),
                         }
                     }
                     for name in old.heads.keys().filter(|n| !repo.heads.contains_key(*n)) {
-                        push(name, "Branche supprimée");
+                        push(name, "branch_deleted");
                     }
                 } else {
-                    push("", "Nouveau dépôt");
+                    push("", "repository_added");
                 }
             }
             changes.append(&mut self.changes);

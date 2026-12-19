@@ -114,7 +114,13 @@ fn caption(ui: &mut Ui, label: &str, text: &str, color: C) {
 impl App {
     pub fn manage(&mut self, repo: &Repo, branch: &Branch) {
         if self.running.is_some() {
-            self.note("Une opération est déjà en cours.".into());
+            self.note(
+                tr!(
+                    "An operation is already in progress.",
+                    "Une opération est déjà en cours."
+                )
+                .into(),
+            );
             return;
         }
         self.dialog = Some(Dialog {
@@ -153,15 +159,27 @@ impl App {
         }
         let (label, online) = match &job {
             Job::Run(p) => (p.action.verb().to_owned(), p.action.remote()),
-            Job::Open(e, ..) => (format!("Ouverture dans {}", e.label()), false),
-            Job::Clone(e, ..) => (format!("Clonage pour {}", e.label()), true),
+            Job::Open(e, ..) => (
+                tr_format!("Opening in {}", "Ouverture dans {}", e.label()),
+                false,
+            ),
+            Job::Clone(e, ..) => (
+                tr_format!("Cloning for {}", "Clonage pour {}", e.label()),
+                true,
+            ),
         };
         if matches!(&job,Job::Run(p) if p.action.remote()) && !self.write_enabled {
-            self.note(gitluneo::auth::READ_ONLY.into());
+            self.note(gitluneo::auth::read_only().into());
             return;
         }
         if online && self.prefs.offline {
-            self.note("Réactive GitHub dans les réglages.".into());
+            self.note(
+                tr!(
+                    "Resume GitHub sync in Settings.",
+                    "Réactive GitHub dans les réglages."
+                )
+                .into(),
+            );
             return;
         }
         if let Job::Open(e, ..) | Job::Clone(e, ..) = &job {
@@ -187,28 +205,44 @@ impl App {
                     Job::Run(plan) => plan.execute(&account),
                     Job::Open(e, path, switch) => {
                         if e.find().is_none() {
-                            anyhow::bail!("{} est introuvable. Vérifiez le PATH.", e.label());
+                            tr_bail!(
+                                "{} not found. Check your PATH.",
+                                "{} est introuvable. Vérifiez le PATH.",
+                                e.label()
+                            );
                         }
                         if let Some(plan) = switch {
                             plan.execute(&account)?;
                         }
                         e.open(&path)?;
-                        Ok(format!("Ouverture demandée dans {}", e.label()))
+                        Ok(tr_format!(
+                            "Requested to open in {}",
+                            "Ouverture demandée dans {}",
+                            e.label()
+                        ))
                     }
                     Job::Clone(e, full, head) => {
                         if e.find().is_none() {
-                            anyhow::bail!("{} est introuvable. Vérifiez le PATH.", e.label());
+                            tr_bail!(
+                                "{} not found. Check your PATH.",
+                                "{} est introuvable. Vérifiez le PATH.",
+                                e.label()
+                            );
                         }
                         let Some(parent) = rfd::FileDialog::new()
-                            .set_title("Choisir le dossier parent du nouveau clone")
+                            .set_title(tr!(
+                                "Choose a parent folder for the new clone",
+                                "Choisir le dossier parent du nouveau clone"
+                            ))
                             .pick_folder()
                         else {
-                            return Ok("Clonage annulé".into());
+                            return Ok(tr!("Clone canceled", "Clonage annulé").into());
                         };
                         let path = editor::clone_for_editor(&account, &full, &head, &parent)?;
                         out.send(Event::Folder(path.clone()));
                         e.open(&path)?;
-                        Ok(format!(
+                        Ok(tr_format!(
+                            "Cloned “{}” and opened it in {}",
                             "« {} » clonée et ouverte dans {}",
                             head.name,
                             e.label()
@@ -230,15 +264,24 @@ impl App {
             let modal = dialog("exit").show(ctx, |ui| {
                 ui.set_width(425.);
                 ui.spacing_mut().item_spacing = vec2(10., 15.);
-                ui.heading("Opération en cours");
+                ui.heading(tr!("Operation in progress", "Opération en cours"));
                 ui.label(RichText::new(job).strong().color(ACCENT));
-                ui.label("La commande peut continuer après la fermeture de GitLuneo.");
+                ui.label(tr!(
+                    "The command may keep running after GitLuneo closes.",
+                    "La commande peut continuer après la fermeture de GitLuneo."
+                ));
                 ui.horizontal(|ui| {
                     let stay = ui
-                        .add_sized([204., 38.], Button::new("Rester").fill(PRIMARY_DARK))
+                        .add_sized(
+                            [204., 38.],
+                            Button::new(tr!("Stay", "Rester")).fill(PRIMARY_DARK),
+                        )
                         .clicked();
                     if ui
-                        .add_sized([204., 38.], Button::new("Quitter quand même").fill(RAISED))
+                        .add_sized(
+                            [204., 38.],
+                            Button::new(tr!("Quit anyway", "Quitter quand même")).fill(RAISED),
+                        )
                         .clicked()
                     {
                         ctx.send_viewport_cmd(ViewportCommand::Close);
@@ -256,10 +299,13 @@ impl App {
             let modal = dialog("problem").show(ctx, |ui| {
                 ui.set_width(425.);
                 ui.spacing_mut().item_spacing = vec2(10., 15.);
-                ui.heading("Opération interrompue");
+                ui.heading(tr!("Operation interrupted", "Opération interrompue"));
                 ui.label(RichText::new(msg).size(15.).color(GOLD));
-                ui.add_sized([425., 36.], Button::new("Fermer").fill(RAISED))
-                    .clicked()
+                ui.add_sized(
+                    [425., 36.],
+                    Button::new(tr!("Close", "Fermer")).fill(RAISED),
+                )
+                .clicked()
             });
             if modal.inner || modal.should_close() {
                 self.failed_job = None;
@@ -320,26 +366,31 @@ impl Dialog {
         ui.spacing_mut().item_spacing = vec2(8., if small { 6. } else { 9. });
         let (top, _) = ui.allocate_exact_size(vec2(454., 34.), Sense::hover());
         let title = match &self.stage {
-            Stage::Menu => "Actions de branche",
-            Stage::Ide => "Ouvrir dans l’IDE",
+            Stage::Menu => tr!("Branch actions", "Actions de branche"),
+            Stage::Ide => tr!("Open in IDE", "Ouvrir dans l’IDE"),
             Stage::Review(a) => a.verb(),
         };
         bold(ui, top.left_center(), title, 21., TEXT);
         let dismiss = Rect::from_center_size(top.right_center() - vec2(15., 0.), Vec2::splat(30.));
-        if tool(ui, dismiss, "dismiss", ic::X, "Fermer", MUTED) {
+        if tool(ui, dismiss, "dismiss", ic::X, tr!("Close", "Fermer"), MUTED) {
             return Step::Close;
         }
-        caption(ui, "Dépôt", self.repo.full(), TEXT);
+        caption(ui, tr!("Repository", "Dépôt"), self.repo.full(), TEXT);
         let name = &self.branch.name;
         caption(
             ui,
-            "Branche",
+            tr!("Branch", "Branche"),
             if name.is_empty() { "—" } else { name },
             ACCENT,
         );
         let local = self.repo.copies.get(self.copy);
         if let Some(l) = local {
-            caption(ui, "Copie locale", &l.path.display().to_string(), MUTED);
+            caption(
+                ui,
+                tr!("Local copy", "Copie locale"),
+                &l.path.display().to_string(),
+                MUTED,
+            );
         }
         ui.add_space(1.);
         let active = local.and_then(|l| l.heads.get(&l.branch).map(|id| Head::new(&l.branch, id)));
@@ -398,8 +449,11 @@ impl Selection<'_> {
         if tile(
             ui,
             ic::CODE,
-            "Ouvrir dans l’IDE",
-            "Cursor ou Visual Studio Code",
+            tr!("Open in IDE", "Ouvrir dans l’IDE"),
+            tr!(
+                "Cursor or Visual Studio Code",
+                "Cursor ou Visual Studio Code"
+            ),
             BLUE,
             true,
         ) {
@@ -408,20 +462,29 @@ impl Selection<'_> {
         if local && cloud.is_some() {
             let synced = self.branch.state == State::Equal;
             let info = if !self.online {
-                "GitHub en pause"
+                tr!("GitHub paused", "GitHub en pause")
             } else if !write {
-                "Lecture seule sur GitHub"
+                tr!("Read only on GitHub", "Lecture seule sur GitHub")
             } else if synced {
-                "Les commits sont déjà synchronisés"
+                tr!(
+                    "Commits are already in sync",
+                    "Les commits sont déjà synchronisés"
+                )
             } else if !remote {
-                "Publier cette branche locale sur origin"
+                tr!(
+                    "Publish this local branch to origin",
+                    "Publier cette branche locale sur origin"
+                )
             } else {
-                "Envoyer les commits locaux sans forcer"
+                tr!(
+                    "Push local commits without forcing",
+                    "Envoyer les commits locaux sans forcer"
+                )
             };
             if tile(
                 ui,
                 ic::CLOUD_ARROW_UP,
-                "Push vers GitHub",
+                tr!("Push to GitHub", "Push vers GitHub"),
                 info,
                 MINT,
                 self.online && write && !synced,
@@ -437,8 +500,11 @@ impl Selection<'_> {
                 && tile(
                     ui,
                     ic::GIT_MERGE,
-                    "Fusionner sur ce PC",
-                    "Choisir une branche locale de destination",
+                    tr!("Merge locally", "Fusionner sur ce PC"),
+                    tr!(
+                        "Choose a local target branch",
+                        "Choisir une branche locale de destination"
+                    ),
                     ACCENT,
                     true,
                 )
@@ -458,8 +524,11 @@ impl Selection<'_> {
                 && tile(
                     ui,
                     ic::SWAP,
-                    "Activer cette branche",
-                    "Changer la branche si le dossier est propre",
+                    tr!("Switch to this branch", "Activer cette branche"),
+                    tr!(
+                        "Switch branches if the working tree is clean",
+                        "Changer la branche si le dossier est propre"
+                    ),
                     BLUE,
                     true,
                 )
@@ -471,16 +540,19 @@ impl Selection<'_> {
         }
         if let Some(g) = cloud.filter(|g| remote && g.heads.len() > 1) {
             let info = if !write {
-                "Lecture seule sur GitHub"
+                tr!("Read only on GitHub", "Lecture seule sur GitHub")
             } else if self.online {
-                "Choisir la branche de destination"
+                tr!(
+                    "Choose a target branch",
+                    "Choisir la branche de destination"
+                )
             } else {
-                "GitHub en pause"
+                tr!("GitHub paused", "GitHub en pause")
             };
             if tile(
                 ui,
                 ic::GITHUB_LOGO,
-                "Fusionner sur GitHub",
+                tr!("Merge on GitHub", "Fusionner sur GitHub"),
                 info,
                 ACCENT,
                 self.online && write,
@@ -498,18 +570,27 @@ impl Selection<'_> {
         if local {
             let current = self.active.as_ref().is_some_and(|h| h.name == *name);
             let info = if protected {
-                "Branche principale protégée"
+                tr!("Protected default branch", "Branche principale protégée")
             } else if self.active.is_none() {
-                "Active une branche locale pour vérifier la fusion"
+                tr!(
+                    "Check out a local branch to check the merge",
+                    "Active une branche locale pour vérifier la fusion"
+                )
             } else if current {
-                "Impossible de supprimer la branche active"
+                tr!(
+                    "Cannot delete the current branch",
+                    "Impossible de supprimer la branche active"
+                )
             } else {
-                "Uniquement si déjà fusionnée, conserve GitHub"
+                tr!(
+                    "Only if merged. Keeps the GitHub branch",
+                    "Uniquement si déjà fusionnée, conserve GitHub"
+                )
             };
             if tile(
                 ui,
                 ic::TRASH,
-                "Supprimer sur ce PC",
+                tr!("Delete locally", "Supprimer sur ce PC"),
                 info,
                 RED,
                 !protected && !current && self.active.is_some(),
@@ -519,18 +600,21 @@ impl Selection<'_> {
         }
         if remote {
             let info = if protected {
-                "Branche principale protégée"
+                tr!("Protected default branch", "Branche principale protégée")
             } else if !self.online {
-                "GitHub en pause"
+                tr!("GitHub paused", "GitHub en pause")
             } else if !write {
-                "Lecture seule sur GitHub"
+                tr!("Read only on GitHub", "Lecture seule sur GitHub")
             } else {
-                "Pour tous les collaborateurs, conserve le PC"
+                tr!(
+                    "Removes it for everyone. Keeps the local branch",
+                    "Pour tous les collaborateurs, conserve le PC"
+                )
             };
             if tile(
                 ui,
                 ic::TRASH,
-                "Supprimer sur GitHub",
+                tr!("Delete on GitHub", "Supprimer sur GitHub"),
                 info,
                 RED,
                 self.online && write && !protected,
@@ -563,11 +647,16 @@ impl Selection<'_> {
             if let (Some(head), Some(current)) = (self.local_tip(), &self.active)
                 && head.name != current.name
             {
-                let info = format!("{} → {}, dossier propre requis", current.name, head.name);
+                let info = tr_format!(
+                    "{} → {}, clean working tree required",
+                    "{} → {}, dossier propre requis",
+                    current.name,
+                    head.name
+                );
                 if tile(
                     ui,
                     ic::SWAP,
-                    "Activer la branche et ouvrir",
+                    tr!("Switch branch and open", "Activer la branche et ouvrir"),
                     &info,
                     ACCENT,
                     true,
@@ -581,11 +670,15 @@ impl Selection<'_> {
                     return Step::Submit(Job::Open(ed, l.path.clone(), Some(plan)));
                 }
             }
-            let info = format!("{}, aucun changement de branche", l.branch);
+            let info = tr_format!(
+                "{}, keep current branch",
+                "{}, aucun changement de branche",
+                branch_label(&l.branch)
+            );
             if tile(
                 ui,
                 ic::FOLDER_OPEN,
-                "Ouvrir le dossier actuel",
+                tr!("Open current folder", "Ouvrir le dossier actuel"),
                 &info,
                 MINT,
                 true,
@@ -597,14 +690,20 @@ impl Selection<'_> {
             self.branch.local.is_none() || prefer_remote && self.branch.state != State::Equal;
         if let Some(head) = self.remote_tip().filter(|_| clone) {
             let info = if self.online {
-                "Choisir le dossier parent du nouveau clone"
+                tr!(
+                    "Choose a parent folder for the new clone",
+                    "Choisir le dossier parent du nouveau clone"
+                )
             } else {
-                "GitHub en pause"
+                tr!("GitHub paused", "GitHub en pause")
             };
             if tile(
                 ui,
                 ic::CLOUD_ARROW_DOWN,
-                "Cloner cette branche et ouvrir",
+                tr!(
+                    "Clone this branch and open",
+                    "Cloner cette branche et ouvrir"
+                ),
                 info,
                 BLUE,
                 self.online,
@@ -613,10 +712,16 @@ impl Selection<'_> {
             }
         }
         if self.local.is_none() && self.branch.remote.is_none() {
-            ui.label("Aucune branche à cloner dans ce dépôt.");
+            ui.label(tr!(
+                "This repository has no branches to clone.",
+                "Aucune branche à cloner dans ce dépôt."
+            ));
         }
         if !self.online && self.local.is_none() {
-            ui.label("Réactive GitHub pour cloner ce dépôt.");
+            ui.label(tr!(
+                "Resume GitHub sync to clone this repository.",
+                "Réactive GitHub pour cloner ce dépôt."
+            ));
         }
         Step::Stay
     }
@@ -665,39 +770,75 @@ impl Selection<'_> {
                 let Some(g) = self.repo.remote.as_ref() else {
                     return Step::Close;
                 };
-                destination(ui, "Destination sur GitHub", name, &g.heads, into);
-                "Fusion directe sur GitHub. Les règles de protection s’appliquent. Aucune pull request ne sera créée."
+                destination(
+                    ui,
+                    tr!("GitHub target", "Destination sur GitHub"),
+                    name,
+                    &g.heads,
+                    into,
+                );
+                tr!(
+                    "Merge directly on GitHub. Branch protection rules apply. No pull request will be created.",
+                    "Fusion directe sur GitHub. Les règles de protection s’appliquent. Aucune pull request ne sera créée."
+                )
             }
             Action::MergeLocal { current, into } => {
                 let Some(l) = self.local else {
                     return Step::Close;
                 };
-                caption(ui, "Active", &current.name, TEXT);
-                destination(ui, "Destination sur ce PC", name, &l.heads, into);
+                caption(ui, tr!("Current", "Active"), &current.name, TEXT);
+                destination(
+                    ui,
+                    tr!("Local target", "Destination sur ce PC"),
+                    name,
+                    &l.heads,
+                    into,
+                );
                 if current.name != into.name {
-                    "GitLuneo vérifie le dossier, active la destination et y fusionne la branche choisie. Le dossier reste sur la destination. Aucun push."
+                    tr!(
+                        "GitLuneo checks your working tree, switches to the target branch and merges the selected branch into it. You stay on the target branch. Nothing is pushed.",
+                        "GitLuneo vérifie le dossier, active la destination et y fusionne la branche choisie. Le dossier reste sur la destination. Aucun push."
+                    )
                 } else {
-                    "La fusion se fait dans la branche active. Elle s’arrête si le dossier est modifié ou si un conflit est détecté. Aucun push."
+                    tr!(
+                        "Merge into the current branch. Stop if the working tree has changes or there is a conflict. Nothing is pushed.",
+                        "La fusion se fait dans la branche active. Elle s’arrête si le dossier est modifié ou si un conflit est détecté. Aucun push."
+                    )
                 }
             }
             Action::Push { previous } => {
                 caption(
                     ui,
                     "GitHub",
-                    previous.as_deref().map(short).unwrap_or("Nouvelle branche"),
+                    previous
+                        .as_deref()
+                        .map(short)
+                        .unwrap_or(tr!("New branch", "Nouvelle branche")),
                     MINT,
                 );
-                "Envoie seulement les commits enregistrés vers la branche du même nom sur GitHub. Aucun push forcé."
+                tr!(
+                    "Push committed changes to the branch with the same name on GitHub. This is a regular push.",
+                    "Envoie seulement les commits enregistrés vers la branche du même nom sur GitHub. Aucun push forcé."
+                )
             }
             Action::Switch { current } => {
-                caption(ui, "Depuis", &current.name, MUTED);
-                "Modifie la branche active du dossier local. Les changements non enregistrés bloquent cette opération."
+                caption(ui, tr!("From", "Depuis"), &current.name, MUTED);
+                tr!(
+                    "Switch the branch in this local folder. Uncommitted changes will block the switch.",
+                    "Modifie la branche active du dossier local. Les changements non enregistrés bloquent cette opération."
+                )
             }
             Action::DeleteLocal => {
-                "Retire la branche locale si elle est intégrée à la branche active. La branche GitHub est conservée."
+                tr!(
+                    "Delete the local branch if it has been merged into the current branch. The GitHub branch will remain.",
+                    "Retire la branche locale si elle est intégrée à la branche active. La branche GitHub est conservée."
+                )
             }
             Action::DeleteGitHub => {
-                "Supprime la branche sur GitHub pour tous les collaborateurs. Les commits non fusionnés pourraient devenir inaccessibles."
+                tr!(
+                    "Delete this branch on GitHub for all collaborators. Unmerged commits may become inaccessible.",
+                    "Supprime la branche sur GitHub pour tous les collaborateurs. Les commits non fusionnés pourraient devenir inaccessibles."
+                )
             }
         };
         let deletion = action.deletion();
@@ -708,18 +849,21 @@ impl Selection<'_> {
                 .color(if deletion { RED } else { MUTED }),
         );
         if deletion {
-            ui.label("Recopie le nom exact de la branche pour confirmer.");
+            ui.label(tr!(
+                "Type the exact branch name to confirm.",
+                "Recopie le nom exact de la branche pour confirmer."
+            ));
             ui.add(
                 TextEdit::singleline(typed)
                     .desired_width(441.)
-                    .hint_text("Nom de la branche"),
+                    .hint_text(tr!("Branch name", "Nom de la branche")),
             );
         }
         let valid = self.approved(action, typed);
         ui.add_space(10.);
         ui.horizontal(|ui| {
             if ui
-                .add_sized([135., 39.], Button::new("Retour").fill(RAISED))
+                .add_sized([135., 39.], Button::new(tr!("Back", "Retour")).fill(RAISED))
                 .clicked()
             {
                 return Step::Open(Stage::Menu);
@@ -749,7 +893,7 @@ fn destination(
 ) {
     ui.label(RichText::new(label).color(MUTED));
     let choice = if into.name.is_empty() {
-        "Sélectionner une branche…"
+        tr!("Select a branch…", "Sélectionner une branche…")
     } else {
         &into.name
     };
@@ -764,7 +908,7 @@ fn destination(
             }
         });
     if !into.name.is_empty() {
-        caption(ui, "Cible", short(&into.oid), MINT);
+        caption(ui, tr!("Target", "Cible"), short(&into.oid), MINT);
     }
 }
 
@@ -838,6 +982,6 @@ fn no_remote_job_is_scheduled_in_read_only_mode() {
         };
         app.run_job(Job::Run(plan));
         assert!(app.running.is_none());
-        assert_eq!(app.toast.take().unwrap().1, gitluneo::auth::READ_ONLY);
+        assert_eq!(app.toast.take().unwrap().1, gitluneo::auth::read_only());
     }
 }

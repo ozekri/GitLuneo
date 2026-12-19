@@ -1,5 +1,12 @@
 # Changelog
 
+## 0.4.3
+
+- Choose English or French on the welcome screen or in Settings. Changes take effect immediately and persist on this PC.
+- New profiles start in English. Existing workspaces keep French until you switch.
+- Activity labels follow your language, including events saved by older versions. Repository names, branches and commit messages keep their original text.
+- The Windows installer offers both languages. The [French README](README.fr.md) remains available.
+
 ## 0.4.2
 
 - Choose a fine-grained personal access token on GitHub. Start in read-only mode and select specific repositories. The write option changes only the Contents permission.

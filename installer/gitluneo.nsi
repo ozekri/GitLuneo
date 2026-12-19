@@ -88,6 +88,8 @@ SectionEnd
 
 Function .onInit
   SetShellVarContext current
+  StrCpy $LANGUAGE ${LANG_ENGLISH}
+  !insertmacro MUI_LANGDLL_DISPLAY
   ${IfNot} ${RunningX64}
     MessageBox MB_OK|MB_ICONSTOP "GitLuneo requires 64-bit Windows." /SD IDOK
     SetErrorLevel 1

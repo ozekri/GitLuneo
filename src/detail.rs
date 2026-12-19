@@ -2,15 +2,15 @@ use super::*;
 use gitluneo::history::Source;
 pub fn state(s: &State) -> (String, C) {
     match s {
-        State::Cloud => ("GitHub seul".into(), BLUE),
-        State::Local => ("Locale seule".into(), GOLD),
-        State::Equal => ("Synchronisée".into(), MINT),
-        State::Different => ("Écart à préciser".into(), GOLD),
-        State::Unconfirmed => ("Non vérifiée".into(), MUTED),
+        State::Cloud => (tr!("GitHub only", "GitHub seul").into(), BLUE),
+        State::Local => (tr!("Local only", "Locale seule").into(), GOLD),
+        State::Equal => (tr!("In sync", "Synchronisée").into(), MINT),
+        State::Different => (tr!("Compare", "Écart à préciser").into(), GOLD),
+        State::Unconfirmed => (tr!("Unverified", "Non vérifiée").into(), MUTED),
         State::Delta(a, b) => match (a, b) {
-            (0, 0) => ("Synchronisée".into(), MINT),
-            (_, 0) => (format!("↑ {a} en avance"), GOLD),
-            (0, _) => (format!("↓ {b} en retard"), BLUE),
+            (0, 0) => (tr!("In sync", "Synchronisée").into(), MINT),
+            (_, 0) => (tr_format!("↑ {a} ahead", "↑ {a} en avance"), GOLD),
+            (0, _) => (tr_format!("↓ {b} behind", "↓ {b} en retard"), BLUE),
             _ => (format!("↑ {a}   ↓ {b}"), GOLD),
         },
     }
@@ -30,7 +30,7 @@ impl App {
             rect(x, y + 3., 34., 34.),
             "back",
             ic::ARROW_LEFT,
-            "Retour   Échap",
+            tr!("Back   Esc", "Retour   Échap"),
             TEXT,
         ) {
             self.back_from_detail();
@@ -47,7 +47,7 @@ impl App {
                 ui,
                 rect(end, y + 1., 167., 36.),
                 "ide",
-                "Ouvrir dans l’IDE",
+                tr!("Open in IDE", "Ouvrir dans l’IDE"),
                 ic::CODE,
                 true,
             ) {
@@ -67,7 +67,7 @@ impl App {
                 rect(end, y + 1., 36., 36.),
                 "github",
                 ic::GITHUB_LOGO,
-                "Afficher sur GitHub",
+                tr!("View on GitHub", "Afficher sur GitHub"),
                 MUTED,
             ) {
                 self.open(format!("https://github.com/{}", remote.full));
@@ -81,7 +81,7 @@ impl App {
                 rect(end, y + 1., 36., 36.),
                 "folder",
                 ic::FOLDER_OPEN,
-                "Ouvrir le dossier",
+                tr!("Open folder", "Ouvrir le dossier"),
                 MUTED,
             ) {
                 self.open(l.path.display().to_string());
@@ -93,7 +93,7 @@ impl App {
             rect(end - 35., y + 3., 32., 32.),
             "star",
             ic::STAR,
-            "Favori",
+            tr!("Favorite", "Favori"),
             if self.prefs.stars.contains(&repo.key) {
                 GOLD
             } else {
@@ -112,7 +112,13 @@ impl App {
             true,
         );
         let subtitle = local.map_or_else(
-            || "Disponible sur GitHub, aucune copie détectée dans les dossiers suivis".into(),
+            || {
+                tr!(
+                    "Available on GitHub. No copy found in tracked folders",
+                    "Disponible sur GitHub, aucune copie détectée dans les dossiers suivis"
+                )
+                .into()
+            },
             |l| l.path.display().to_string(),
         );
         clip(
@@ -134,9 +140,9 @@ impl App {
                 ui,
                 pos2(r.right() - 122., y + 60.),
                 if self.focusing {
-                    "Actualisation…"
+                    tr!("Refreshing…", "Actualisation…")
                 } else {
-                    "Suivi 30 s"
+                    tr!("Every 30 s", "Suivi 30 s")
                 },
                 MINT,
             );
@@ -146,7 +152,12 @@ impl App {
                 ui,
                 rect(r.right() - 137., y + 44., 137., 32.),
                 "copy",
-                &format!("Copie {} / {}", self.copy + 1, repo.copies.len()),
+                &tr_format!(
+                    "Copy {} / {}",
+                    "Copie {} / {}",
+                    self.copy + 1,
+                    repo.copies.len()
+                ),
                 ic::ARROWS_CLOCKWISE,
                 false,
             )
@@ -161,8 +172,18 @@ impl App {
         let mut u = x;
         for (page, label, ico, width) in [
             (Tab::Branches, "Branches", ic::GIT_BRANCH, 131.),
-            (Tab::History, "Historique", ic::GIT_COMMIT, 140.),
-            (Tab::Checks, "PR & Actions", ic::GIT_PULL_REQUEST, 150.),
+            (
+                Tab::History,
+                tr!("History", "Historique"),
+                ic::GIT_COMMIT,
+                140.,
+            ),
+            (
+                Tab::Checks,
+                tr!("PRs & Actions", "PR & Actions"),
+                ic::GIT_PULL_REQUEST,
+                150.,
+            ),
         ] {
             if page == Tab::Checks && remote.is_none() {
                 continue;
@@ -201,7 +222,7 @@ impl App {
             ui,
             graph,
             "open-graph",
-            "Voir le graphe",
+            tr!("View graph", "Voir le graphe"),
             ic::GIT_FORK,
             false,
         ) {
@@ -234,13 +255,14 @@ impl App {
             TextEdit::singleline(&mut self.branch_query)
                 .frame(false)
                 .font(font(14., false))
-                .hint_text("Filtrer les branches"),
+                .hint_text(tr!("Filter branches", "Filtrer les branches")),
         );
         if let Some(l) = repo.copies.get(self.copy) {
             let label = match l.modified {
-                Some(0) => "Dossier propre".into(),
-                Some(n) => format!("{n} modif. locales"),
-                None => "État inconnu".into(),
+                Some(0) => tr!("Clean tree", "Dossier propre").into(),
+                Some(1) => tr!("1 change", "1 modif. locale").into(),
+                Some(n) => tr_format!("{n} changes", "{n} modif. locales"),
+                None => tr!("Unknown", "État inconnu").into(),
             };
             badge(
                 ui,
@@ -254,7 +276,7 @@ impl App {
                     ui,
                     rect(r.right() - 163., y, 163., 36.),
                     "new",
-                    "Branche locale",
+                    tr!("Local branch", "Branche locale"),
                     ic::PLUS,
                     false,
                 )
@@ -294,8 +316,11 @@ impl App {
                 ui,
                 list,
                 ic::GIT_BRANCH,
-                "Aucune branche",
-                "Vérifie le filtre ou crée un premier commit dans Git.",
+                tr!("No branches", "Aucune branche"),
+                tr!(
+                    "Check your filter or create the first commit in Git.",
+                    "Vérifie le filtre ou crée un premier commit dans Git."
+                ),
             );
             return;
         }
@@ -305,9 +330,9 @@ impl App {
         let status = x + w * 0.69;
         for (p, s) in [
             (x + 20., format!("Branches   {}", v.len())),
-            (pc, "Locale".into()),
+            (pc, tr!("Local", "Locale").into()),
             (cloud, "GitHub".into()),
-            (status, "État".into()),
+            (status, tr!("Status", "État").into()),
             (r.right() - 63., "Actions".into()),
         ] {
             txt(ui, pos2(p, head), &s, 13., DIM);
@@ -355,7 +380,10 @@ impl App {
                     Rect::from_min_max(row.min, pos2(pc - 6., last)),
                     ("branch", i),
                 )
-                .on_hover_text(format!("{primary}   Voir l’historique"));
+                .on_hover_text(tr_format!(
+                    "{primary}   View history",
+                    "{primary}   Voir l’historique"
+                ));
                 surface(ui, &response, row, false, BG);
                 if response.clicked() {
                     action = Some((i, b.local.is_some()));
@@ -374,7 +402,7 @@ impl App {
                 let tag = if active {
                     "HEAD"
                 } else if default {
-                    "Défaut"
+                    tr!("Default", "Défaut")
                 } else {
                     ""
                 };
@@ -409,12 +437,12 @@ impl App {
                         ("remote-name", i),
                     ).on_hover_text(if let Some(oid) = &b.tracking {
                         if b.remote.is_some() {
-                            format!("{origin}, dernier fetch\n{oid}\nLe SHA de la colonne GitHub ouvre la version du serveur.")
+                            tr_format!("{origin}, last fetch\n{oid}\nClick the SHA in the GitHub column to view the server version.", "{origin}, dernier fetch\n{oid}\nLe SHA de la colonne GitHub ouvre la version du serveur.")
                         } else {
-                            format!("{origin}, dernier fetch\n{oid}")
+                            tr_format!("{origin}, last fetch\n{oid}", "{origin}, dernier fetch\n{oid}")
                         }
                     } else {
-                        format!("{origin}   Voir l’historique")
+                        tr_format!("{origin}   View history", "{origin}   Voir l’historique")
                     });
                     if secondary.clicked() {
                         open_origin = Some(i);
@@ -439,7 +467,7 @@ impl App {
                         let text = if compact {
                             sha.to_owned()
                         } else {
-                            format!("Fetch {sha}")
+                            tr_format!("Fetched {sha}", "Fetch {sha}")
                         };
                         center(ui, stamp.center(), &text, 11., BLUE);
                         stamp.left() - 6.
@@ -462,7 +490,11 @@ impl App {
                         ui,
                         pos2(x + 49., cy + 12.),
                         pc - x - 61.,
-                        &format!("Dernier fetch {}", oid.get(..7).unwrap_or(oid)),
+                        &tr_format!(
+                            "Last fetch {}",
+                            "Dernier fetch {}",
+                            oid.get(..7).unwrap_or(oid)
+                        ),
                         12.7,
                         MUTED,
                         false,
@@ -498,9 +530,9 @@ impl App {
                 }
                 let s = self.changes.get(&b.name).unwrap_or(&b.state);
                 let (text, c) = if b.tracking_only() {
-                    ("Lecture seule".into(), MUTED)
+                    (tr!("Read only", "Lecture seule").into(), MUTED)
                 } else if b.tracking.is_some() && (b.local.is_none() || b.local == b.remote) {
-                    ("origin diffère".into(), GOLD)
+                    (tr!("origin differs", "origin diffère").into(), GOLD)
                 } else {
                     state(s)
                 };
@@ -517,7 +549,10 @@ impl App {
                         rect(status - 4., cy - 16., row.right() - status - 60., 32.),
                         ("compare", i),
                     )
-                    .on_hover_text("Comparer les versions dans le graphe")
+                    .on_hover_text(tr!(
+                        "Compare versions in the graph",
+                        "Comparer les versions dans le graphe"
+                    ))
                     .clicked()
                 {
                     compare = Some(i);
@@ -529,7 +564,10 @@ impl App {
                         dots,
                         ("manage", i),
                         ic::DOTS_THREE,
-                        "Actions   Push, fusion, suppression, IDE",
+                        tr!(
+                            "Actions   Push, merge, delete, IDE",
+                            "Actions   Push, fusion, suppression, IDE"
+                        ),
                         MUTED,
                     ) {
                         manage = Some(i);
@@ -559,7 +597,9 @@ impl App {
     }
     pub fn load_checks(&mut self) {
         if self.prefs.offline {
-            self.checks = Some(Err("GitHub est en pause".into()));
+            self.checks = Some(Err(
+                tr!("GitHub sync is paused", "GitHub est en pause").into()
+            ));
             return;
         }
         self.checks = None;
@@ -569,16 +609,29 @@ impl App {
     }
     fn check_rows(&mut self, ui: &mut Ui, r: Rect) {
         match &self.checks {
-            None => empty(ui, r, ic::CLOCK, "Lecture de GitHub…", ""),
-            Some(Err(e)) => empty(ui, r, ic::WARNING, "GitHub indisponible", e),
+            None => empty(
+                ui,
+                r,
+                ic::CLOCK,
+                tr!("Loading from GitHub…", "Lecture de GitHub…"),
+                "",
+            ),
+            Some(Err(e)) => empty(
+                ui,
+                r,
+                ic::WARNING,
+                tr!("GitHub unavailable", "GitHub indisponible"),
+                e,
+            ),
             Some(Ok(data)) => {
                 let x = r.left();
                 let y = r.top();
                 bold(
                     ui,
                     pos2(x, y + 14.),
-                    &format!(
-                        "{} PR ouvertes   {} actions récentes",
+                    &tr_format!(
+                        "Open PRs   {}      Recent runs   {}",
+                        "PR ouvertes   {}      Actions récentes   {}",
                         data.pulls.len(),
                         data.actions.len()
                     ),
@@ -598,8 +651,11 @@ impl App {
                         ui,
                         list,
                         ic::CHECK_CIRCLE,
-                        "Rien à afficher",
-                        "Aucune pull request ni exécution disponible.",
+                        tr!("Nothing to show", "Rien à afficher"),
+                        tr!(
+                            "No pull requests or workflow runs available.",
+                            "Aucune pull request ni exécution disponible."
+                        ),
                     );
                 }
                 rows(
@@ -671,9 +727,12 @@ impl App {
         let modal = actions::dialog("new_branch").show(ctx, |ui| {
             ui.set_width(410.);
             ui.spacing_mut().item_spacing = vec2(8., 13.);
-            ui.heading("Créer une branche locale");
-            ui.label("La branche active et les fichiers resteront inchangés.");
-            ui.label("Depuis la branche");
+            ui.heading(tr!("Create a local branch", "Créer une branche locale"));
+            ui.label(tr!(
+                "The current branch and files will stay unchanged.",
+                "La branche active et les fichiers resteront inchangés."
+            ));
+            ui.label(tr!("From branch", "Depuis la branche"));
             ComboBox::from_id_salt("base")
                 .selected_text(&from)
                 .width(399.)
@@ -688,23 +747,38 @@ impl App {
             ui.add(
                 TextEdit::singleline(&mut name)
                     .desired_width(396.)
-                    .hint_text("Nom de la nouvelle branche"),
+                    .hint_text(tr!("New branch name", "Nom de la nouvelle branche")),
             );
             let stale = local.heads.get(&from) != Some(&id);
             let valid = gitluneo::ops::valid_branch(&name).is_ok()
                 && !local.heads.contains_key(&name)
                 && !stale;
             if stale {
-                ui.colored_label(GOLD, "La source a changé. Sélectionne-la à nouveau.");
+                ui.colored_label(
+                    GOLD,
+                    tr!(
+                        "The source changed. Select it again.",
+                        "La source a changé. Sélectionne-la à nouveau."
+                    ),
+                );
             } else if !valid && !name.is_empty() {
-                ui.colored_label(GOLD, "Nom invalide ou déjà utilisé.");
+                ui.colored_label(
+                    GOLD,
+                    tr!(
+                        "Invalid name or name already taken.",
+                        "Nom invalide ou déjà utilisé."
+                    ),
+                );
             }
             ui.horizontal(|ui| {
-                if ui.button("Annuler").clicked() {
+                if ui.button(tr!("Cancel", "Annuler")).clicked() {
                     return true;
                 }
                 if ui
-                    .add_enabled(valid, Button::new("Créer sur ce PC").fill(PRIMARY_DARK))
+                    .add_enabled(
+                        valid,
+                        Button::new(tr!("Create locally", "Créer sur ce PC")).fill(PRIMARY_DARK),
+                    )
                     .clicked()
                 {
                     if self
@@ -713,7 +787,8 @@ impl App {
                         .send(Task::Create(local.path.clone(), name.clone(), id.clone()))
                         .is_ok()
                     {
-                        self.running = Some("Création de la branche".into());
+                        self.running =
+                            Some(tr!("Creating branch", "Création de la branche").into());
                     }
                     return true;
                 }

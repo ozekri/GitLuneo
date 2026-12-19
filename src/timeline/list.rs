@@ -129,11 +129,11 @@ fn display_modes(ui: &Ui, r: Rect, condensed: bool) -> Option<bool> {
     for (i, (label, help)) in [
         (
             "Commits",
-            "Tous les commits chargés, du plus récent au plus ancien",
+            tr!("All loaded commits, newest first", "Tous les commits chargés, du plus récent au plus ancien"),
         ),
         (
-            "Repères",
-            "Garder les branches, les fusions et les bifurcations. Regrouper les autres commits.",
+            tr!("Key points", "Repères"),
+            tr!("Show branch tips, merges and forks. Group other commits.", "Garder les branches, les fusions et les bifurcations. Regrouper les autres commits."),
         ),
     ]
     .iter()
@@ -204,7 +204,13 @@ impl App {
             );
             if let Some(summary) = display_modes(ui, switch, compact) {
                 if summary && !can_fold {
-                    self.note("Tous les commits chargés sont déjà des repères.".into());
+                    self.note(
+                        tr!(
+                            "All loaded commits are already key points.",
+                            "Tous les commits chargés sont déjà des repères."
+                        )
+                        .into(),
+                    );
                     return;
                 }
                 e.summary = Some(summary);
@@ -225,7 +231,7 @@ impl App {
             reload,
             "refresh-log",
             ic::ARROW_CLOCKWISE,
-            "Recharger les commits",
+            tr!("Reload commits", "Recharger les commits"),
             MUTED,
         ) {
             self.refresh_history(repo);
@@ -269,7 +275,16 @@ impl App {
             e.jump_to = Some(id);
             ui.ctx().request_repaint();
         }
-        if has_more && !e.loading && button(ui, more, "load-more", "Charger plus", ic::PLUS, false)
+        if has_more
+            && !e.loading
+            && button(
+                ui,
+                more,
+                "load-more",
+                tr!("Load more", "Charger plus"),
+                ic::PLUS,
+                false,
+            )
         {
             e.depth = e.depth.saturating_add(if repo.on_pc() { 256 } else { 80 });
             self.fetch_history(repo, true);
@@ -281,20 +296,34 @@ impl App {
         );
         if n == 0 {
             let (symbol, title, info) = if e.loading {
-                (ic::GIT_COMMIT, "Lecture de l’historique…", "")
+                (
+                    ic::GIT_COMMIT,
+                    tr!("Loading history…", "Lecture de l’historique…"),
+                    "",
+                )
             } else if h.tips.is_empty() {
-                (ic::GIT_COMMIT, "Aucun commit", "Le dépôt est vide.")
+                (
+                    ic::GIT_COMMIT,
+                    tr!("No commits", "Aucun commit"),
+                    tr!("This repository is empty.", "Le dépôt est vide."),
+                )
             } else if h.active() == 0 {
                 (
                     ic::EYE,
-                    "Aucune branche visible",
-                    "Coche une branche dans la liste.",
+                    tr!("No visible branches", "Aucune branche visible"),
+                    tr!(
+                        "Select a branch in the list.",
+                        "Coche une branche dans la liste."
+                    ),
                 )
             } else {
                 (
                     ic::CLOUD_SLASH,
-                    "Historique indisponible",
-                    "Réessaie ou vérifie la connexion.",
+                    tr!("History unavailable", "Historique indisponible"),
+                    tr!(
+                        "Try again or check your connection.",
+                        "Réessaie ou vérifie la connexion."
+                    ),
                 )
             };
             e.layout = Layout::default();
@@ -528,29 +557,42 @@ fn tooltip(h: &History, i: usize) -> String {
             .map(|&j| h.tips[j].label())
             .collect::<Vec<_>>();
         let extra = if tips.len() > names.len() {
-            " …\nClique pour voir la liste complète."
+            tr!(
+                " …\nClick to see the full list.",
+                " …\nClique pour voir la liste complète."
+            )
         } else {
             ""
         };
-        parts.push(format!(
+        parts.push(tr_format!(
+            "In {} refs  {}{extra}",
             "Présent dans {} références  {}{extra}",
             tips.len(),
             names.join(", ")
         ));
     }
     if c.parents.len() > 1 {
-        parts.push(format!("Fusion de {} parents", c.parents.len()));
+        parts.push(tr_format!(
+            "Merge with {} parents",
+            "Fusion de {} parents",
+            c.parents.len()
+        ));
     }
     if line.children.len() > 1 {
-        parts.push(format!("Ancêtre commun de {} chemins", line.children.len()));
+        parts.push(tr_format!(
+            "Common ancestor of {} paths",
+            "Ancêtre commun de {} chemins",
+            line.children.len()
+        ));
     }
     for p in &c.parents {
         parts.push(format!(
             "↓ {}  {}",
             short(p),
-            h.commits
-                .get(p)
-                .map_or("hors de la partie chargée", |c| c.title.as_str())
+            h.commits.get(p).map_or(
+                tr!("outside the loaded range", "hors de la partie chargée"),
+                |c| c.title.as_str()
+            )
         ));
     }
     parts.join("\n")
@@ -614,7 +656,7 @@ impl Columns {
                 if self.membership {
                     "Branches"
                 } else {
-                    "Auteur"
+                    tr!("Author", "Auteur")
                 },
                 12.5,
                 DIM,
@@ -627,7 +669,11 @@ impl Columns {
             txt(
                 ui,
                 pos2(end, y),
-                if self.summary { "Masqués" } else { "SHA" },
+                if self.summary {
+                    tr!("Hidden", "Masqués")
+                } else {
+                    "SHA"
+                },
                 12.5,
                 DIM,
             );
@@ -684,7 +730,8 @@ impl Columns {
         let mut link = None;
         if skip > 0 {
             let b = rect(end - 6., y - 11., 61., 22.);
-            let more = hit(ui, b, ("expand", i)).on_hover_text(format!(
+            let more = hit(ui, b, ("expand", i)).on_hover_text(tr_format!(
+                "Show {} between these key points",
                 "Afficher {} entre les deux repères",
                 plural(skip, "commit")
             ));
@@ -786,7 +833,8 @@ fn labels(
         let tag = rect(x, origin.y - 11.5, width, 23.);
         let mut strength = 0.108;
         if columns.links {
-            let response = hit(ui, tag, ("see-tip", i)).on_hover_text(format!(
+            let response = hit(ui, tag, ("see-tip", i)).on_hover_text(tr_format!(
+                "{}   {}\nOpen history for this branch",
                 "{}   {}\nOuvrir l’historique de cette branche",
                 label,
                 source_text(t.source)
@@ -921,7 +969,10 @@ fn legend(ui: &Ui, r: Rect, view: &View<'_>, e: &Explorer, has_more: bool) -> Op
     let right = r.right() - if has_more { 149. } else { 12. };
     let count = plural(n, "commit");
     let details = if view.condensed && right - x > 395. {
-        format!("{}   {count}", plural(view.len(), "repère"))
+        format!(
+            "{}   {count}",
+            plural(view.len(), tr!("key point", "repère"))
+        )
     } else {
         count
     };
@@ -936,29 +987,44 @@ fn legend(ui: &Ui, r: Rect, view: &View<'_>, e: &Explorer, has_more: bool) -> Op
     if n == 0 || e.loading || h.forks + h.merges == 0 {
         let (info, help) = if e.loading {
             (
-                "Chargement…",
-                "Les autres branches sont en cours de chargement.",
+                tr!("Loading…", "Chargement…"),
+                tr!(
+                    "Loading the remaining branches.",
+                    "Les autres branches sont en cours de chargement."
+                ),
             )
         } else if n == 0 {
             ("", "")
         } else if h.linear() && !h.incomplete {
             (
-                "Historique linéaire",
-                "Les commits chargés forment une seule chaîne. Les étiquettes indiquent la position des branches.",
+                tr!("Linear history", "Historique linéaire"),
+                tr!(
+                    "The loaded commits form a single line. Labels show where the branches point.",
+                    "Les commits chargés forment une seule chaîne. Les étiquettes indiquent la position des branches."
+                ),
             )
         } else if h.incomplete {
             (
-                "Historique partiel",
+                tr!("Partial history", "Historique partiel"),
                 if has_more {
-                    "Charge la suite pour retrouver les parents manquants."
+                    tr!(
+                        "Load more commits to find the missing parents.",
+                        "Charge la suite pour retrouver les parents manquants."
+                    )
                 } else {
-                    "Certains parents sont absents des données disponibles."
+                    tr!(
+                        "Some parent commits are missing from the available data.",
+                        "Certains parents sont absents des données disponibles."
+                    )
                 },
             )
         } else {
             (
-                "Histoires indépendantes",
-                "Ces branches n’ont pas d’ancêtre commun dans le graphe affiché.",
+                tr!("Unrelated histories", "Histoires indépendantes"),
+                tr!(
+                    "These branches have no common ancestor in the visible graph.",
+                    "Ces branches n’ont pas d’ancêtre commun dans le graphe affiché."
+                ),
             )
         };
         if !info.is_empty() && right > x + 30. {
@@ -985,16 +1051,22 @@ fn legend(ui: &Ui, r: Rect, view: &View<'_>, e: &Explorer, has_more: bool) -> Op
         (
             Junction::Merge,
             h.merges,
-            "fusion",
+            tr!("merge", "fusion"),
             ic::GIT_MERGE,
-            "Une fusion a plusieurs parents, dessinés sous le double anneau.",
+            tr!(
+                "A merge has multiple parents, drawn below the double ring.",
+                "Une fusion a plusieurs parents, dessinés sous le double anneau."
+            ),
         ),
         (
             Junction::Fork,
             h.forks,
-            "bifurcation",
+            tr!("fork", "bifurcation"),
             ic::GIT_FORK,
-            "Une bifurcation est un commit dont partent plusieurs chemins vers le haut.",
+            tr!(
+                "A fork is a commit with multiple paths leading up from it.",
+                "Une bifurcation est un commit dont partent plusieurs chemins vers le haut."
+            ),
         ),
     ] {
         if num == 0 {
@@ -1011,7 +1083,8 @@ fn legend(ui: &Ui, r: Rect, view: &View<'_>, e: &Explorer, has_more: bool) -> Op
             || (kind == Junction::Merge && h.forks > 0 && x + width + 134. > right);
         let w = if small { 54. } else { width };
         let area = rect(x, y - 14., w, 28.);
-        let resp = hit(ui, area, ("junction", name)).on_hover_text(format!(
+        let resp = hit(ui, area, ("junction", name)).on_hover_text(tr_format!(
+            "{label}\n{help}\nClick for next, Shift + click for previous",
             "{label}\n{help}\nClic pour la suivante, Maj + clic pour la précédente"
         ));
         if resp.hovered() {

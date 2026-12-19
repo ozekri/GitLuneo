@@ -52,7 +52,10 @@ struct Info {
 impl Info {
     fn next(self) -> Result<Option<String>> {
         if self.has_next_page {
-            Ok(Some(self.end_cursor.context("Page GitHub incomplète")?))
+            Ok(Some(self.end_cursor.context(tr!(
+                "Incomplete GitHub page",
+                "Page GitHub incomplète"
+            ))?))
         } else {
             Ok(None)
         }
@@ -97,12 +100,27 @@ fn timestamp(s: &str) -> i64 {
 fn decode(response: Response) -> Result<Value> {
     let status = response.status();
     match status.as_u16() {
-        401 => bail!("Connexion GitHub expirée. Reconnectez-vous dans les réglages."),
-        403 | 429 => bail!("Accès GitHub limité (droits ou quota). Réessayez plus tard."),
-        404 => bail!("Ressource GitHub inaccessible"),
-        _ => ensure!(status.is_success(), "GitHub a répondu {status}"),
+        401 => bail!(tr!(
+            "GitHub session expired. Sign in again in Settings.",
+            "Connexion GitHub expirée. Reconnectez-vous dans les réglages."
+        )),
+        403 | 429 => bail!(tr!(
+            "GitHub access limited by permissions or rate limits. Try again later.",
+            "Accès GitHub limité (droits ou quota). Réessayez plus tard."
+        )),
+        404 => bail!(tr!(
+            "GitHub resource unavailable",
+            "Ressource GitHub inaccessible"
+        )),
+        _ => ensure!(
+            status.is_success(),
+            tr_format!("GitHub returned {status}", "GitHub a répondu {status}")
+        ),
     }
-    response.json().context("Réponse GitHub illisible")
+    response.json().context(tr!(
+        "Invalid response from GitHub",
+        "Réponse GitHub illisible"
+    ))
 }
 
 impl Api {
@@ -111,7 +129,10 @@ impl Api {
         let (api, login) = Self::from_grant(&grant)?;
         ensure!(
             login.eq_ignore_ascii_case(account),
-            "Le compte GitHub reçu ne correspond pas au compte choisi."
+            tr!(
+                "GitHub returned a different account than the one you selected.",
+                "Le compte GitHub reçu ne correspond pas au compte choisi."
+            )
         );
         Ok(api)
     }
@@ -137,7 +158,10 @@ impl Api {
         let login = data["viewer"]["login"]
             .as_str()
             .filter(|s| crate::auth::valid_login(s))
-            .context("GitHub n’a pas confirmé le compte.")?;
+            .context(tr!(
+                "GitHub could not confirm the account.",
+                "GitHub n’a pas confirmé le compte."
+            ))?;
         Ok((api, login.to_owned()))
     }
 
@@ -147,12 +171,18 @@ impl Api {
                 .post("https://api.github.com/graphql")
                 .json(&json!({"query":q,"variables":variables}))
                 .send()
-                .context("GitHub hors ligne ou délai dépassé")?,
+                .context(tr!(
+                    "GitHub is offline or the request timed out",
+                    "GitHub hors ligne ou délai dépassé"
+                ))?,
         )?;
         if let Some(err) = v["errors"].get(0) {
-            bail!(
+            tr_bail!(
+                "GitHub: {}",
                 "GitHub : {}",
-                err["message"].as_str().unwrap_or("requête incomplète")
+                err["message"]
+                    .as_str()
+                    .unwrap_or(tr!("incomplete query", "requête incomplète"))
             );
         }
         Ok(v["data"].take())
@@ -166,10 +196,13 @@ impl Api {
             let mut payload = self.query(INDEX, json!({"after":after}))?;
             let who = payload["viewer"]["login"]
                 .as_str()
-                .context("Identité GitHub manquante")?;
+                .context(tr!("Missing GitHub identity", "Identité GitHub manquante"))?;
             ensure!(
                 login.is_empty() || login == who,
-                "Compte modifié pendant la synchronisation"
+                tr!(
+                    "Account changed during sync",
+                    "Compte modifié pendant la synchronisation"
+                )
             );
             login = who.to_owned();
             let page: Page<Item> =
@@ -188,7 +221,9 @@ impl Api {
     }
 
     pub fn focused(&self, full: &str) -> Result<Remote> {
-        let (owner, name) = full.split_once('/').context("Nom de dépôt invalide")?;
+        let (owner, name) = full
+            .split_once('/')
+            .context(tr!("Invalid repository name", "Nom de dépôt invalide"))?;
         let q = r#"query($owner:String!,$name:String!){
             repository(owner:$owner,name:$name){
                 nameWithOwner isPrivate isArchived isFork pushedAt defaultBranchRef{name}
@@ -215,7 +250,10 @@ impl Api {
             prs: item.pull_requests.total,
             ..Remote::default()
         };
-        let (owner, name) = repo.full.split_once('/').context("Nom de dépôt invalide")?;
+        let (owner, name) = repo
+            .full
+            .split_once('/')
+            .context(tr!("Invalid repository name", "Nom de dépôt invalide"))?;
         let mut refs = item.refs;
         while let Some(p) = refs {
             repo.heads
@@ -235,13 +273,13 @@ impl Api {
                 && repo
                     .bytes()
                     .all(|c| c.is_ascii_alphanumeric() || b"/_-.".contains(&c)),
-            "Dépôt invalide"
+            tr!("Invalid repository", "Dépôt invalide")
         );
         decode(
             self.client
                 .get(format!("https://api.github.com/repos/{repo}/{path}"))
                 .send()
-                .context("GitHub indisponible")?,
+                .context(tr!("GitHub unavailable", "GitHub indisponible"))?,
         )
     }
     pub fn merge_remote(
@@ -250,7 +288,7 @@ impl Api {
         source: &crate::ops::Head,
         base: &crate::ops::Head,
     ) -> Result<String> {
-        ensure!(self.write, crate::auth::READ_ONLY);
+        ensure!(self.write, crate::auth::read_only());
         crate::ops::valid_repo(repo)?;
         let current = self.focused(repo)?;
         Self::publish_merge(repo, &current, source, base, |url, body| {
@@ -260,7 +298,10 @@ impl Api {
                 .header("Accept", "application/vnd.github+json")
                 .json(&body)
                 .send()
-                .context("Réponse de GitHub indisponible. Actualisez avant de recommencer.")?;
+                .context(tr!(
+                    "GitHub response unavailable. Refresh before trying again.",
+                    "Réponse de GitHub indisponible. Actualisez avant de recommencer."
+                ))?;
             Ok(response.status().as_u16())
         })
     }
@@ -277,19 +318,40 @@ impl Api {
                 && current.full.eq_ignore_ascii_case(repo)
                 && current.heads.get(&source.name) == Some(&source.oid)
                 && current.heads.get(&base.name) == Some(&base.oid),
-            "Les branches GitHub ont changé. Actualisez avant de fusionner."
+            tr!(
+                "Branches have changed on GitHub. Refresh before merging.",
+                "Les branches GitHub ont changé. Actualisez avant de fusionner."
+            )
         );
         let body = json!({"base":base.name,"head":source.oid,"commit_message":format!("Merge '{}' into '{}'",source.name,base.name)});
         match send(format!("https://api.github.com/repos/{repo}/merges"), body)? {
-            201 => Ok(format!(
+            201 => Ok(tr_format!(
+                "Merged “{}” into “{}” on GitHub",
                 "« {} » intégrée dans « {} » sur GitHub",
-                source.name, base.name
+                source.name,
+                base.name
             )),
-            204 => Ok("Les changements sont déjà intégrés sur GitHub.".into()),
-            409 => bail!("Conflit détecté par GitHub. Aucun merge effectué."),
-            404 => bail!("La branche ou le dépôt n’est plus disponible."),
-            403 | 422 => bail!("Fusion bloquée par les droits ou les règles de protection GitHub."),
-            code => bail!("GitHub a répondu {code}. Actualisez et contrôlez les branches."),
+            204 => Ok(tr!(
+                "Changes are already merged on GitHub.",
+                "Les changements sont déjà intégrés sur GitHub."
+            )
+            .into()),
+            409 => bail!(tr!(
+                "GitHub detected a conflict. No merge was performed.",
+                "Conflit détecté par GitHub. Aucun merge effectué."
+            )),
+            404 => bail!(tr!(
+                "The branch or repository is no longer available.",
+                "La branche ou le dépôt n’est plus disponible."
+            )),
+            403 | 422 => bail!(tr!(
+                "GitHub permissions or branch protection rules blocked the merge.",
+                "Fusion bloquée par les droits ou les règles de protection GitHub."
+            )),
+            code => tr_bail!(
+                "GitHub returned {code}. Refresh and check the branches.",
+                "GitHub a répondu {code}. Actualisez et contrôlez les branches."
+            ),
         }
     }
 
@@ -305,16 +367,18 @@ impl Api {
         crate::ops::valid_repo(repo)?;
         ensure!(
             (1..=8).contains(&ids.len()) && (1..=100).contains(&limit),
-            "Lot d’historiques invalide"
+            tr!("Invalid history batch", "Lot d’historiques invalide")
         );
-        let (owner, name) = repo.split_once('/').context("Nom incomplet")?;
+        let (owner, name) = repo
+            .split_once('/')
+            .context(tr!("Incomplete name", "Nom incomplet"))?;
         let mut vars = json!({"owner":owner,"name":name});
         let mut decl = "query($owner:String!,$name:String!".to_string();
         let mut fields = String::new();
         for (i, id) in ids.iter().enumerate() {
             ensure!(
                 id.len() == 40 && id.bytes().all(|c| c.is_ascii_hexdigit()),
-                "Version GitHub invalide"
+                tr!("Invalid GitHub revision", "Version GitHub invalide")
             );
             decl.push_str(&format!(",$id{i}:GitObjectID!,$cur{i}:String"));
             vars[format!("id{i}")] = json!(id);
@@ -336,9 +400,10 @@ impl Api {
             };
             let mut commits = Vec::with_capacity(list.len());
             for node in list {
-                let id = node["oid"]
-                    .as_str()
-                    .context("Commit GitHub non identifié")?;
+                let id = node["oid"].as_str().context(tr!(
+                    "Missing GitHub commit ID",
+                    "Commit GitHub non identifié"
+                ))?;
                 commits.push(Commit {
                     id: id.into(),
                     parents: node["parents"]["nodes"]
@@ -354,12 +419,16 @@ impl Api {
             }
             let after = cursors.get(sha).cloned();
             let next = if !list.is_empty() && history["pageInfo"]["hasNextPage"] == true {
-                let cursor = history["pageInfo"]["endCursor"]
-                    .as_str()
-                    .context("Pagination GitHub incomplète")?;
+                let cursor = history["pageInfo"]["endCursor"].as_str().context(tr!(
+                    "Incomplete GitHub pagination",
+                    "Pagination GitHub incomplète"
+                ))?;
                 ensure!(
                     Some(cursor) != after.as_deref(),
-                    "La pagination GitHub n’avance plus."
+                    tr!(
+                        "GitHub pagination stalled.",
+                        "La pagination GitHub n’avance plus."
+                    )
                 );
                 Some(cursor.to_owned())
             } else {
@@ -394,7 +463,9 @@ impl Api {
                     });
                 }
             }
-            Err(e) => out.errors.push(format!("Pull requests : {e}")),
+            Err(e) => out
+                .errors
+                .push(tr_format!("Pull requests: {e}", "Pull requests : {e}")),
         }
         match self.get(repo, "actions/runs?per_page=30") {
             Ok(v) => {
@@ -415,7 +486,7 @@ impl Api {
                     });
                 }
             }
-            Err(e) => out.errors.push(format!("Actions : {e}")),
+            Err(e) => out.errors.push(tr_format!("Actions: {e}", "Actions : {e}")),
         }
         out
     }
@@ -450,7 +521,7 @@ mod tests {
             });
             assert_eq!(result.is_ok(), matches!(status, 201 | 204));
             if status == 409 {
-                assert!(result.unwrap_err().to_string().contains("Conflit"));
+                assert!(result.unwrap_err().to_string().contains("conflict"));
             }
         }
         for reference in [&src, &dst] {
@@ -522,7 +593,7 @@ mod account_tests {
             api.merge_remote("invalid", &from, &into)
                 .unwrap_err()
                 .to_string(),
-            crate::auth::READ_ONLY
+            crate::auth::read_only()
         );
     }
 

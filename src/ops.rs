@@ -23,7 +23,7 @@ impl Head {
         valid_branch(&self.name)?;
         ensure!(
             self.oid.len() == 40 && self.oid.bytes().all(|c| c.is_ascii_hexdigit()),
-            "Identifiant Git invalide"
+            tr!("Invalid Git object ID", "Identifiant Git invalide")
         );
         Ok(())
     }
@@ -34,14 +34,14 @@ impl Head {
 pub fn valid_branch(name: &str) -> Result<()> {
     ensure!(
         !name.starts_with('-') && name != "HEAD" && git2::Branch::name_is_valid(name)?,
-        "Branche invalide"
+        tr!("Invalid branch", "Branche invalide")
     );
     Ok(())
 }
 pub fn valid_repo(repo: &str) -> Result<()> {
     ensure!(
         github_origin(&format!("https://github.com/{repo}.git")).as_deref() == Some(repo),
-        "Dépôt GitHub invalide"
+        tr!("Invalid GitHub repository", "Dépôt GitHub invalide")
     );
     Ok(())
 }
@@ -67,12 +67,12 @@ impl Action {
     }
     pub fn verb(&self) -> &'static str {
         match self {
-            Self::Push { .. } => "Pousser sur GitHub",
-            Self::MergeLocal { .. } => "Fusionner sur ce PC",
-            Self::MergeGitHub { .. } => "Fusionner sur GitHub",
-            Self::DeleteLocal => "Supprimer sur ce PC",
-            Self::DeleteGitHub => "Supprimer sur GitHub",
-            Self::Switch { .. } => "Changer de branche",
+            Self::Push { .. } => tr!("Push to GitHub", "Pousser sur GitHub"),
+            Self::MergeLocal { .. } => tr!("Merge locally", "Fusionner sur ce PC"),
+            Self::MergeGitHub { .. } => tr!("Merge on GitHub", "Fusionner sur GitHub"),
+            Self::DeleteLocal => tr!("Delete locally", "Supprimer sur ce PC"),
+            Self::DeleteGitHub => tr!("Delete on GitHub", "Supprimer sur GitHub"),
+            Self::Switch { .. } => tr!("Switch branch", "Changer de branche"),
         }
     }
 }
@@ -92,7 +92,7 @@ impl Plan {
         if self.action.deletion() {
             ensure!(
                 source.name != self.default && !matches!(source.name.as_str(), "master" | "main"),
-                "Branche principale protégée"
+                tr!("Protected default branch", "Branche principale protégée")
             );
         }
         let repo = self.repo.as_deref().unwrap_or_default();
@@ -104,7 +104,10 @@ impl Plan {
             into.validate()?;
             ensure!(
                 into.name != source.name,
-                "Sélectionnez deux branches distinctes"
+                tr!(
+                    "Select two different branches",
+                    "Sélectionnez deux branches distinctes"
+                )
             );
             return Api::new(account)?.merge_remote(repo, source, into);
         }
@@ -116,12 +119,16 @@ impl Plan {
             let url = format!("https://github.com/{repo}.git");
             verify_url(temp.path(), &url, repo)?;
             delete_remote(account, temp.path(), &url, source)?;
-            return Ok(format!("« {} » supprimée sur GitHub", source.name));
+            return Ok(tr_format!(
+                "Deleted “{}” on GitHub",
+                "« {} » supprimée sur GitHub",
+                source.name
+            ));
         }
         let path = self
             .directory
             .as_deref()
-            .context("Copie locale indisponible")?;
+            .context(tr!("Local copy unavailable", "Copie locale indisponible"))?;
         verify_folder(path)?;
         check_local(path, source)?;
         match &self.action {
@@ -130,27 +137,40 @@ impl Plan {
                 ensure!(
                     urls.lines().count() == 1
                         && github_origin(&urls).is_some_and(|s| s.eq_ignore_ascii_case(repo)),
-                    "La destination de push d’origin a changé ou est ambiguë. Vérifiez la configuration Git."
+                    tr!(
+                        "The push destination for origin changed or is ambiguous. Check your Git configuration.",
+                        "La destination de push d’origin a changé ou est ambiguë. Vérifiez la configuration Git."
+                    )
                 );
                 // Use a single canonical receiver, independent of default push refspecs.
                 let url = format!("https://github.com/{repo}.git");
                 verify_url(path, &url, repo)?;
                 push(account, path, &url, source, previous.as_deref())?;
-                Ok(format!("« {} » publiée sur GitHub", source.name))
+                Ok(tr_format!(
+                    "Pushed “{}” to GitHub",
+                    "« {} » publiée sur GitHub",
+                    source.name
+                ))
             }
             Action::MergeLocal { current, into } => {
                 into.validate()?;
                 current.validate()?;
                 ensure!(
                     source.name != into.name,
-                    "Sélectionnez deux branches distinctes"
+                    tr!(
+                        "Select two different branches",
+                        "Sélectionnez deux branches distinctes"
+                    )
                 );
                 check_active(path, current)?;
                 check_local(path, into)?;
                 clean(path)?;
                 ensure!(
                     !ancestor(path, &source.oid, &into.oid)?,
-                    "Ces commits sont déjà intégrés."
+                    tr!(
+                        "These commits are already merged.",
+                        "Ces commits sont déjà intégrés."
+                    )
                 );
                 let tree = run(
                     path,
@@ -163,11 +183,17 @@ impl Plan {
                     ],
                 )?;
                 if tree.status.code() == Some(1) {
-                    bail!("Conflit détecté. Fusion interrompue avant modification des fichiers.")
+                    bail!(tr!(
+                        "Conflict detected. Merge stopped before changing any files.",
+                        "Conflit détecté. Fusion interrompue avant modification des fichiers."
+                    ))
                 }
                 ensure!(
                     tree.status.success(),
-                    "Simulation de fusion impossible. Vérifiez les historiques et votre version de Git."
+                    tr!(
+                        "Could not preview the merge. Check the history and your version of Git.",
+                        "Simulation de fusion impossible. Vérifiez les historiques et votre version de Git."
+                    )
                 );
                 check_active(path, current)?;
                 check_local(path, into)?;
@@ -209,32 +235,45 @@ impl Plan {
                 };
                 if let Err(e) = finish() {
                     if switching {
-                        bail!(
+                        tr_bail!(
+                            "Switched to “{}”. Check the folder before continuing. {e}",
                             "« {} » a été activée. Vérifiez le dossier avant de continuer. {e}",
                             into.name
                         );
                     }
                     return Err(e);
                 }
-                Ok(format!(
+                Ok(tr_format!(
+                    "Merged “{}” into “{}” locally",
                     "« {} » intégrée dans « {} » sur ce PC",
-                    source.name, into.name
+                    source.name,
+                    into.name
                 ))
             }
             Action::DeleteLocal => {
                 ensure!(
                     git(path, &["symbolic-ref", "--quiet", "HEAD"])? != source.reference(),
-                    "La branche active ne peut pas être supprimée."
+                    tr!(
+                        "Cannot delete the current branch.",
+                        "La branche active ne peut pas être supprimée."
+                    )
                 );
                 ensure!(
                     ancestor(path, &source.oid, "HEAD")?,
-                    "La branche a des commits non fusionnés dans la branche active. Fusionnez-les d’abord."
+                    tr!(
+                        "This branch contains commits missing from the current branch. Merge them first.",
+                        "La branche a des commits non fusionnés dans la branche active. Fusionnez-les d’abord."
+                    )
                 );
                 check_local(path, source)?;
                 // Git also refuses branches active in other worktrees and
                 // branches not merged into their configured upstream.
                 git(path, &["branch", "--delete", "--", &source.name])?;
-                Ok(format!("« {} » supprimée sur ce PC", source.name))
+                Ok(tr_format!(
+                    "Deleted “{}” locally",
+                    "« {} » supprimée sur ce PC",
+                    source.name
+                ))
             }
             Action::Switch { current } => {
                 current.validate()?;
@@ -251,7 +290,11 @@ impl Plan {
                     ],
                 )?;
                 check_active(path, source)?;
-                Ok(format!("Branche active : {}", source.name))
+                Ok(tr_format!(
+                    "Current branch: {}",
+                    "Branche active : {}",
+                    source.name
+                ))
             }
             _ => unreachable!(),
         }
@@ -260,14 +303,23 @@ impl Plan {
 
 fn verify_folder(path: &Path) -> Result<()> {
     let git = git2::Repository::open(path)?;
-    let wd = git.workdir().context("Dépôt sans copie de travail")?;
+    let wd = git.workdir().context(tr!(
+        "Repository has no working tree",
+        "Dépôt sans copie de travail"
+    ))?;
     ensure!(
         wd.canonicalize()? == path.canonicalize()?,
-        "Le dossier ne correspond plus à la copie sélectionnée"
+        tr!(
+            "The folder no longer matches the selected copy",
+            "Le dossier ne correspond plus à la copie sélectionnée"
+        )
     );
     ensure!(
         git.state() == git2::RepositoryState::Clean,
-        "Une opération Git est déjà en cours. Terminez-la dans votre IDE."
+        tr!(
+            "A Git operation is in progress. Finish it in your IDE.",
+            "Une opération Git est déjà en cours. Terminez-la dans votre IDE."
+        )
     );
     Ok(())
 }
@@ -275,7 +327,10 @@ pub fn check_local(path: &Path, head: &Head) -> Result<()> {
     head.validate()?;
     ensure!(
         git(path, &["rev-parse", "--verify", &head.reference()])? == head.oid,
-        "Cette branche a changé. Actualisez et recommencez."
+        tr!(
+            "This branch changed. Refresh and try again.",
+            "Cette branche a changé. Actualisez et recommencez."
+        )
     );
     Ok(())
 }
@@ -283,7 +338,10 @@ fn check_active(path: &Path, head: &Head) -> Result<()> {
     check_local(path, head)?;
     ensure!(
         git(path, &["symbolic-ref", "--quiet", "HEAD"])? == head.reference(),
-        "La branche active a changé. Actualisez avant de continuer."
+        tr!(
+            "The current branch changed. Refresh before continuing.",
+            "La branche active a changé. Actualisez avant de continuer."
+        )
     );
     Ok(())
 }
@@ -299,7 +357,10 @@ fn clean(path: &Path) -> Result<()> {
             ]
         )?
         .is_empty(),
-        "Des modifications locales sont présentes. Enregistrez-les dans Git ou mettez-les de côté avant de continuer."
+        tr!(
+            "There are local changes. Commit or stash them before continuing.",
+            "Des modifications locales sont présentes. Enregistrez-les dans Git ou mettez-les de côté avant de continuer."
+        )
     );
     Ok(())
 }
@@ -308,7 +369,10 @@ fn ancestor(path: &Path, from: &str, to: &str) -> Result<bool> {
     match out.status.code() {
         Some(0) => Ok(true),
         Some(1) => Ok(false),
-        _ => bail!("Comparaison impossible. Récupérez d’abord les commits distants."),
+        _ => bail!(tr!(
+            "Cannot compare branches. Fetch remote commits first.",
+            "Comparaison impossible. Récupérez d’abord les commits distants."
+        )),
     }
 }
 pub(crate) fn verify_url(path: &Path, url: &str, expected: &str) -> Result<()> {
@@ -316,7 +380,10 @@ pub(crate) fn verify_url(path: &Path, url: &str, expected: &str) -> Result<()> {
     ensure!(
         github_origin(&effective).is_some_and(|r| r.eq_ignore_ascii_case(expected))
             && effective == url,
-        "La configuration Git redirige l’adresse distante. Opération arrêtée."
+        tr!(
+            "Git configuration redirects the remote URL. Operation stopped.",
+            "La configuration Git redirige l’adresse distante. Opération arrêtée."
+        )
     );
     // ls-remote resolves insteadOf but not pushInsteadOf. Check the effective
     // push URL separately, including any inherited system/global configuration.
@@ -332,23 +399,26 @@ pub(crate) fn verify_url(path: &Path, url: &str, expected: &str) -> Result<()> {
         .filter_map(|(_, item)| item.strip_suffix(" (push)"));
     ensure!(
         pushes.next() == Some(url) && pushes.next().is_none(),
-        "La configuration Git redirige les envois. Opération arrêtée."
+        tr!(
+            "Git configuration redirects pushes. Operation stopped.",
+            "La configuration Git redirige les envois. Opération arrêtée."
+        )
     );
     Ok(())
 }
 
 pub(crate) fn github_git(account: &str, path: &Path, args: &[&str]) -> Result<String> {
     let Some((cmd, rest)) = args.split_first() else {
-        bail!("Commande Git manquante")
+        bail!(tr!("Missing Git command", "Commande Git manquante"))
     };
     ensure!(
         matches!(*cmd, "push" | "clone" | "ls-remote"),
-        "Commande Git inconnue"
+        tr!("Unknown Git command", "Commande Git inconnue")
     );
     let url = rest
         .windows(2)
         .find(|a| a[0] == "--")
-        .context("Adresse GitHub manquante")?[1];
+        .context(tr!("Missing GitHub URL", "Adresse GitHub manquante"))?[1];
     // The local bare-repository regression tests never use the Windows vault.
     #[cfg(test)]
     if Path::new(url).is_absolute() && Path::new(url).is_dir() {
@@ -357,7 +427,7 @@ pub(crate) fn github_git(account: &str, path: &Path, args: &[&str]) -> Result<St
     let repo = url
         .strip_prefix("https://github.com/")
         .and_then(|u| u.strip_suffix(".git"))
-        .context("Adresse GitHub invalide")?;
+        .context(tr!("Invalid GitHub URL", "Adresse GitHub invalide"))?;
     valid_repo(repo)?;
     let grant = crate::auth::load(account)?;
     if *cmd == "push" {
@@ -365,7 +435,12 @@ pub(crate) fn github_git(account: &str, path: &Path, args: &[&str]) -> Result<St
     }
     let mut command = git_command(path)?;
     authenticated(&mut command, url, &grant);
-    result(command.args(args).output().context("Git indisponible")?)
+    result(
+        command
+            .args(args)
+            .output()
+            .context(tr!("Git unavailable", "Git indisponible"))?,
+    )
 }
 
 // Only the Git child receives this URL-scoped HTTP header. Never put the
@@ -434,11 +509,17 @@ fn delete_remote(account: &str, path: &Path, url: &str, head: &Head) -> Result<(
     let (live, protected) = advertised(account, path, url, head)?;
     ensure!(
         !protected,
-        "Branche par défaut protégée ou impossible à déterminer."
+        tr!(
+            "The default branch is protected or could not be determined.",
+            "Branche par défaut protégée ou impossible à déterminer."
+        )
     );
     ensure!(
         live.as_deref() == Some(&head.oid),
-        "La branche distante a bougé ou n’existe plus. Actualisez."
+        tr!(
+            "The remote branch moved or no longer exists. Refresh and try again.",
+            "La branche distante a bougé ou n’existe plus. Actualisez."
+        )
     );
     let reference = head.reference();
     let lease = format!("--force-with-lease={reference}:{}", head.oid);
@@ -462,13 +543,25 @@ fn push(account: &str, path: &Path, url: &str, head: &Head, previous: Option<&st
     let (live, _) = advertised(account, path, url, head)?;
     ensure!(
         live.as_deref() == previous,
-        "La branche distante a changé. Actualisez avant de pousser."
+        tr!(
+            "The remote branch changed. Refresh before pushing.",
+            "La branche distante a changé. Actualisez avant de pousser."
+        )
     );
     if let Some(remote) = live {
-        ensure!(remote != head.oid, "La branche est déjà synchronisée.");
+        ensure!(
+            remote != head.oid,
+            tr!(
+                "This branch is already in sync.",
+                "La branche est déjà synchronisée."
+            )
+        );
         ensure!(
             ancestor(path, &remote, &head.oid)?,
-            "Le push écraserait des commits. Intégrez les changements de GitHub d’abord."
+            tr!(
+                "This push would overwrite commits. Integrate changes from GitHub first.",
+                "Le push écraserait des commits. Intégrez les changements de GitHub d’abord."
+            )
         );
     }
     check_local(path, head)?;
@@ -490,10 +583,10 @@ fn push(account: &str, path: &Path, url: &str, head: &Head, previous: Option<&st
 }
 
 fn run(path: &Path, args: &[&str]) -> Result<Output> {
-    git_command(path)?
-        .args(args)
-        .output()
-        .context("Impossible de lancer Git pour Windows")
+    git_command(path)?.args(args).output().context(tr!(
+        "Could not start Git for Windows",
+        "Impossible de lancer Git pour Windows"
+    ))
 }
 
 fn git_command(path: &Path) -> Result<std::process::Command> {
@@ -545,27 +638,51 @@ fn result(output: Output) -> Result<String> {
             || error.contains("access denied")
             || error.contains("permission")
         {
-            "Accès refusé. Vérifiez votre connexion Git et les droits sur ce dépôt."
+            tr!(
+                "Access denied. Check your Git credentials and repository permissions.",
+                "Accès refusé. Vérifiez votre connexion Git et les droits sur ce dépôt."
+            )
         } else if error.contains("protected")
             || error.contains("repository rule")
             || error.contains("gh013")
         {
-            "L’opération est refusée par les règles de protection du dépôt."
+            tr!(
+                "Repository protection rules blocked the operation.",
+                "L’opération est refusée par les règles de protection du dépôt."
+            )
         } else if error.contains("non-fast-forward")
             || error.contains("stale info")
             || error.contains("rejected")
         {
-            "Push refusé. Vérifiez les protections de branche et actualisez le dépôt."
+            tr!(
+                "Push rejected. Check branch protection rules and refresh the repository.",
+                "Push refusé. Vérifiez les protections de branche et actualisez le dépôt."
+            )
         } else if error.contains("conflict") || error.contains("overwritten") {
-            "Conflit ou fichiers à préserver. Vérifiez l’état de Git dans l’IDE."
+            tr!(
+                "Conflict or files to preserve. Check Git status in your IDE.",
+                "Conflit ou fichiers à préserver. Vérifiez l’état de Git dans l’IDE."
+            )
         } else if error.contains("resolve host") || error.contains("connect to") {
-            "Connexion à GitHub impossible. Vérifiez le réseau."
+            tr!(
+                "Could not connect to GitHub. Check your network.",
+                "Connexion à GitHub impossible. Vérifiez le réseau."
+            )
         } else if error.contains("worktree") || error.contains("checked out") {
-            "Cette branche est déjà utilisée dans une autre copie de travail."
+            tr!(
+                "This branch is checked out in another working tree.",
+                "Cette branche est déjà utilisée dans une autre copie de travail."
+            )
         } else if error.contains("not fully merged") {
-            "Git a refusé la suppression : des commits restent à fusionner."
+            tr!(
+                "Git refused to delete the branch because it contains unmerged commits.",
+                "Git a refusé la suppression : des commits restent à fusionner."
+            )
         } else {
-            "Git a refusé l’opération. Vérifiez la branche, les droits et l’état du dépôt dans l’IDE."
+            tr!(
+                "Git refused the operation. Check the branch, permissions and repository status in your IDE.",
+                "Git a refusé l’opération. Vérifiez la branche, les droits et l’état du dépôt dans l’IDE."
+            )
         };
         bail!("{msg}")
     }
@@ -871,7 +988,7 @@ mod tests {
         )
         .execute("")
         .unwrap_err();
-        assert!(err.to_string().contains("Conflit"), "{err}");
+        assert!(err.to_string().contains("Conflict"), "{err}");
         let err = plan(
             &path,
             &into,
@@ -882,7 +999,7 @@ mod tests {
         )
         .execute("")
         .unwrap_err();
-        assert!(err.to_string().contains("Conflit"), "{err}");
+        assert!(err.to_string().contains("Conflict"), "{err}");
         check_active(&path, &into)?;
         clean(&path)?;
         assert_eq!(fs::read_to_string(path.join("a"))?, "current");

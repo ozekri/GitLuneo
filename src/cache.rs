@@ -13,7 +13,10 @@ pub fn folder() -> Result<PathBuf> {
         .or_else(|| std::env::var_os("XDG_DATA_HOME"))
         .map(PathBuf::from)
         .or_else(|| std::env::var_os("HOME").map(|d| PathBuf::from(d).join(".local/share")))
-        .context("Dossier utilisateur indisponible")?;
+        .context(tr!(
+            "User folder unavailable",
+            "Dossier utilisateur indisponible"
+        ))?;
     Ok(root.join("GitLuneo"))
 }
 impl Store {

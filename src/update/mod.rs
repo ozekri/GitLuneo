@@ -61,7 +61,7 @@ struct Manifest {
 fn hex<const N: usize>(s: &str) -> Result<[u8; N]> {
     ensure!(
         s.len() == 2 * N && s.is_ascii(),
-        "Format de signature inconnu."
+        tr!("Unknown signature format.", "Format de signature inconnu.")
     );
     let mut bytes = [0; N];
     for (i, b) in bytes.iter_mut().enumerate() {
@@ -71,10 +71,16 @@ fn hex<const N: usize>(s: &str) -> Result<[u8; N]> {
 }
 
 fn newer(tag: &str, current: &str) -> Result<bool> {
-    let v = Version::parse(tag.strip_prefix('v').context("Version invalide.")?)?;
+    let v = Version::parse(
+        tag.strip_prefix('v')
+            .context(tr!("Invalid version.", "Version invalide."))?,
+    )?;
     ensure!(
         v.pre.is_empty() && v.build.is_empty(),
-        "Version non stable."
+        tr!(
+            "This version is not a stable release.",
+            "Version non stable."
+        )
     );
     Ok(v > Version::parse(current)?)
 }
@@ -82,14 +88,15 @@ fn newer(tag: &str, current: &str) -> Result<bool> {
 impl Release {
     fn asset_size(&self, name: &str, max: usize) -> Result<usize> {
         let mut matching = self.assets.iter().filter(|a| a.name == name);
-        let asset = matching
-            .next()
-            .context("Mise à jour incomplète ou non signée.")?;
+        let asset = matching.next().context(tr!(
+            "Update is incomplete or unsigned.",
+            "Mise à jour incomplète ou non signée."
+        ))?;
         ensure!(
             matching.next().is_none()
                 && asset.state == "uploaded"
                 && (1..=max).contains(&asset.size),
-            "Fichier de mise à jour invalide."
+            tr!("Invalid update file.", "Fichier de mise à jour invalide.")
         );
         Ok(asset.size)
     }
@@ -106,11 +113,17 @@ impl Release {
         let size = self.asset_size(ZIP, MAX_ZIP)?;
         let len = self.asset_size(MANIFEST, MAX_MANIFEST)?;
         let bytes = get(&self.tag_name, len)?;
-        ensure!(bytes.len() == len, "Signature incomplète.");
+        ensure!(
+            bytes.len() == len,
+            tr!("Incomplete signature.", "Signature incomplète.")
+        );
         let offer = Offer::verify(bytes, current, public)?;
         ensure!(
             self.tag_name == offer.tag && size == offer.size,
-            "Version ou taille incohérente."
+            tr!(
+                "Version or size mismatch.",
+                "Version ou taille incohérente."
+            )
         );
         Ok(Some(offer))
     }
@@ -120,22 +133,32 @@ impl Offer {
     fn verify(document: Vec<u8>, current: &str, public: &str) -> Result<Self> {
         ensure!(
             document.len() <= MAX_MANIFEST,
-            "Signature trop volumineuse."
+            tr!("Signature is too large.", "Signature trop volumineuse.")
         );
-        let m: Manifest = serde_json::from_slice(&document).context("Signature illisible.")?;
+        let m: Manifest = serde_json::from_slice(&document)
+            .context(tr!("Unreadable signature.", "Signature illisible."))?;
         ensure!(
             newer(&m.tag, current)? && (1..=MAX_ZIP).contains(&m.size),
-            "Version refusée."
+            tr!("Version rejected.", "Version refusée.")
         );
         let hash = hex(&m.sha256)?;
-        let key = VerifyingKey::from_bytes(&hex(public.trim())?)
-            .map_err(|_| anyhow::anyhow!("Clé de vérification invalide."))?;
+        let key = VerifyingKey::from_bytes(&hex(public.trim())?).map_err(|_| {
+            anyhow::anyhow!(tr!(
+                "Invalid verification key.",
+                "Clé de vérification invalide."
+            ))
+        })?;
         let msg = format!(
             "GitLuneo/windows-x64/1\n{}\n{}\n{}\n",
             m.tag, m.size, m.sha256
         );
         key.verify_strict(msg.as_bytes(), &Signature::from_bytes(&hex(&m.signature)?))
-            .map_err(|_| anyhow::anyhow!("Signature invalide. Mise à jour bloquée."))?;
+            .map_err(|_| {
+                anyhow::anyhow!(tr!(
+                    "Invalid signature. Update blocked.",
+                    "Signature invalide. Mise à jour bloquée."
+                ))
+            })?;
         Ok(Self {
             tag: m.tag,
             size: m.size,
@@ -147,7 +170,10 @@ impl Offer {
     fn validate(&self, archive: &[u8]) -> Result<()> {
         ensure!(
             archive.len() == self.size && Sha256::digest(archive)[..] == self.hash,
-            "Téléchargement incomplet ou modifié. Installation annulée."
+            tr!(
+                "Download incomplete or modified. Installation canceled.",
+                "Téléchargement incomplet ou modifié. Installation annulée."
+            )
         );
         Ok(())
     }
@@ -187,17 +213,26 @@ fn client(timeout: u64) -> Result<Client> {
 }
 
 fn response(client: &Client, url: &str) -> Result<reqwest::blocking::Response> {
-    let r = client
-        .get(url)
-        .send()
-        .context("Connexion à GitHub impossible.")?;
+    let r = client.get(url).send().context(tr!(
+        "Could not connect to GitHub.",
+        "Connexion à GitHub impossible."
+    ))?;
     match r.status() {
         StatusCode::OK => Ok(r),
-        StatusCode::NOT_FOUND => bail!("Aucune version publique disponible."),
+        StatusCode::NOT_FOUND => bail!(tr!(
+            "No public release available.",
+            "Aucune version publique disponible."
+        )),
         StatusCode::FORBIDDEN | StatusCode::TOO_MANY_REQUESTS => {
-            bail!("Limite GitHub atteinte. Réessaie plus tard.")
+            bail!(tr!(
+                "GitHub rate limit reached. Try again later.",
+                "Limite GitHub atteinte. Réessaie plus tard."
+            ))
         }
-        _ => bail!("GitHub est indisponible. Réessaie plus tard."),
+        _ => bail!(tr!(
+            "GitHub is unavailable. Try again later.",
+            "GitHub est indisponible. Réessaie plus tard."
+        )),
     }
 }
 
@@ -207,8 +242,14 @@ fn check() -> Result<Option<Offer>> {
     response(&client, LATEST)?
         .take(1024 * 1024 + 1)
         .read_to_end(&mut body)?;
-    ensure!(body.len() <= 1024 * 1024, "Réponse GitHub trop longue.");
-    let release: Release = serde_json::from_slice(&body).context("Réponse GitHub illisible.")?;
+    ensure!(
+        body.len() <= 1024 * 1024,
+        tr!("GitHub response too large.", "Réponse GitHub trop longue.")
+    );
+    let release: Release = serde_json::from_slice(&body).context(tr!(
+        "Invalid response from GitHub.",
+        "Réponse GitHub illisible."
+    ))?;
     release.discover(CURRENT, PUBLIC_KEY, |tag, size| {
         let mut data = Vec::new();
         response(&client, &format!("{DOWNLOADS}/{tag}/{MANIFEST}"))?
@@ -227,14 +268,22 @@ fn receive(
     let mut buf = [0; 32768];
     let mut stamp = Instant::now();
     loop {
-        let n = src.read(&mut buf).context("Téléchargement interrompu.")?;
+        let n = src
+            .read(&mut buf)
+            .context(tr!("Download interrupted.", "Téléchargement interrompu."))?;
         if n == 0 {
             break;
         }
-        ensure!(data.len() + n <= offer.size, "Taille inattendue.");
+        ensure!(
+            data.len() + n <= offer.size,
+            tr!("Unexpected size.", "Taille inattendue.")
+        );
         data.extend_from_slice(&buf[..n]);
         if stamp.elapsed() >= Duration::from_millis(65) || data.len() == offer.size {
-            ensure!(progress(data.len()), "Téléchargement annulé.");
+            ensure!(
+                progress(data.len()),
+                tr!("Download canceled.", "Téléchargement annulé.")
+            );
             stamp = Instant::now();
         }
     }
@@ -249,7 +298,7 @@ fn download(offer: &Offer, progress: impl FnMut(usize) -> bool) -> Result<Vec<u8
         response
             .content_length()
             .is_none_or(|n| n == offer.size as u64),
-        "Taille inattendue."
+        tr!("Unexpected size.", "Taille inattendue.")
     );
     receive(response, offer, progress)
 }

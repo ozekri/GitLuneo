@@ -41,9 +41,10 @@ pub(crate) fn command() -> Result<Command> {
         .chain(env::var_os("LOCALAPPDATA").map(|p| PathBuf::from(p).join("Programs/Git")))
         .chain(env::var_os("ProgramFiles").map(|p| PathBuf::from(p).join("Git")));
     let dirs = env::split_paths(&path).chain(roots.map(|p| p.join("cmd")));
-    let exe = locate(dirs).context(
-        "Cette opération nécessite Git. Relance l’installeur de GitLuneo pour l’ajouter.",
-    )?;
+    let exe = locate(dirs).context(tr!(
+        "This operation requires Git. Run GitLuneo Setup again to install it.",
+        "Cette opération nécessite Git. Relance l’installeur de GitLuneo pour l’ajouter."
+    ))?;
     Ok(Command::new(exe))
 }
 

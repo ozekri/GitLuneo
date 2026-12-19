@@ -7,13 +7,18 @@ use serde::{Deserialize, Serialize};
 pub const TOKENS: &str = "https://github.com/settings/personal-access-tokens";
 pub const LEGACY: &str =
     "https://github.com/settings/connections/applications/Ov23lipvs0mW3lllAZhJ";
-pub const READ_ONLY: &str = "Lecture seule sur GitHub. Modifie ton accès dans Réglages.";
+pub fn read_only() -> &'static str {
+    tr!(
+        "GitHub is read only. Change access in Settings.",
+        "Lecture seule sur GitHub. Modifie ton accès dans Réglages."
+    )
+}
 
 pub fn create_url(write: bool) -> String {
     let (label, contents) = if write {
-        ("Ecriture", "write")
+        (tr!("Write", "Ecriture"), "write")
     } else {
-        ("Lecture", "read")
+        (tr!("Read", "Lecture"), "read")
     };
     format!(
         "{TOKENS}/new?name=GitLuneo%20{label}&expires_in=90&contents={contents}&pull_requests=read&actions=read"
@@ -44,7 +49,10 @@ impl Grant {
                 && token
                     .bytes()
                     .all(|b| b.is_ascii_alphanumeric() || b == b'_'),
-            "Colle un jeton GitHub à permissions fines, sans autre texte."
+            tr!(
+                "Paste only a fine-grained GitHub token.",
+                "Colle un jeton GitHub à permissions fines, sans autre texte."
+            )
         );
         Ok(Self {
             token: token.to_owned(),
@@ -52,13 +60,19 @@ impl Grant {
         })
     }
     pub(crate) fn require_write(&self) -> Result<()> {
-        ensure!(self.write, READ_ONLY);
+        ensure!(self.write, read_only());
         Ok(())
     }
 }
 
 pub(crate) fn save(login: &str, grant: &Grant) -> Result<()> {
-    ensure!(valid_login(login), "Compte GitHub non reconnu.");
+    ensure!(
+        valid_login(login),
+        tr!(
+            "GitHub account not recognized.",
+            "Compte GitHub non reconnu."
+        )
+    );
     vault::delete_legacy(login)?;
     vault::write(login, &mut serde_json::to_vec(grant)?)
 }
@@ -66,12 +80,22 @@ pub(crate) fn users() -> Result<Vec<String>> {
     vault::users()
 }
 pub(crate) fn load(login: &str) -> Result<Grant> {
-    ensure!(valid_login(login), "Choisis un compte GitHub.");
+    ensure!(
+        valid_login(login),
+        tr!("Choose a GitHub account.", "Choisis un compte GitHub.")
+    );
     let Some(bytes) = vault::read(login)? else {
-        anyhow::bail!("Reconnecte ce compte avec un jeton à permissions fines.");
+        anyhow::bail!(tr!(
+            "Reconnect this account with a fine-grained token.",
+            "Reconnecte ce compte avec un jeton à permissions fines."
+        ));
     };
-    let grant: Grant = serde_json::from_slice(&bytes)
-        .map_err(|_| anyhow::anyhow!("Session invalide. Reconnecte ce compte."))?;
+    let grant: Grant = serde_json::from_slice(&bytes).map_err(|_| {
+        anyhow::anyhow!(tr!(
+            "Invalid session. Reconnect this account.",
+            "Session invalide. Reconnecte ce compte."
+        ))
+    })?;
     Grant::new(&grant.token, grant.write)
 }
 

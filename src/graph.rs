@@ -13,11 +13,14 @@ impl App {
     pub fn graph_index(&mut self, ui: &mut Ui, r: Rect) {
         let x = r.left();
         let y = r.top();
-        bold(ui, pos2(x, y + 22.), "Graphe", 31., TEXT);
+        bold(ui, pos2(x, y + 22.), tr!("Graph", "Graphe"), 31., TEXT);
         txt(
             ui,
             pos2(x, y + 55.),
-            "Choisis un dépôt pour comparer ses branches.",
+            tr!(
+                "Choose a repository to compare branches.",
+                "Choisis un dépôt pour comparer ses branches."
+            ),
             14.5,
             MUTED,
         );
@@ -44,10 +47,13 @@ impl App {
         let x = r.left() + 17.;
         let mid = r.center().y;
         let nav = rect(x, mid - 18., 104., 36.);
-        let back = hit(ui, nav, "graph-index").on_hover_text("Changer de dépôt   Ctrl+K");
+        let back = hit(ui, nav, "graph-index").on_hover_text(tr!(
+            "Switch repository   Ctrl+K",
+            "Changer de dépôt   Ctrl+K"
+        ));
         surface(ui, &back, nav, false, BG);
         icon(ui, pos2(x + 15., mid), ic::ARROW_LEFT, 17., MUTED);
-        txt(ui, pos2(x + 32., mid), "Graphe", 15., MUTED);
+        txt(ui, pos2(x + 32., mid), tr!("Graph", "Graphe"), 15., MUTED);
         if back.clicked() {
             self.page = Page::GraphIndex;
             return;
@@ -58,7 +64,7 @@ impl App {
             ui,
             rect(end - 146., mid - 18., 146., 36.),
             "show-repo",
-            "Voir le dépôt",
+            tr!("View repository", "Voir le dépôt"),
             ic::BOOK_BOOKMARK,
             false,
         ) {
@@ -74,7 +80,12 @@ impl App {
                 ui,
                 rect(end, mid - 18., 125., 36.),
                 "graph-copy",
-                &format!("Copie {} / {}", self.copy + 1, repo.copies.len()),
+                &tr_format!(
+                    "Copy {} / {}",
+                    "Copie {} / {}",
+                    self.copy + 1,
+                    repo.copies.len()
+                ),
                 ic::SWAP,
                 false,
             ) {
@@ -89,8 +100,11 @@ impl App {
             }
         }
         let title = rect(x + 127., mid - 21., (end - x - 135.).max(40.), 42.);
-        let res = hit(ui, title, "choose-graph")
-            .on_hover_text(format!("{}\nChanger de dépôt   Ctrl+K", repo.full()));
+        let res = hit(ui, title, "choose-graph").on_hover_text(tr_format!(
+            "{}\nSwitch repository   Ctrl+K",
+            "{}\nChanger de dépôt   Ctrl+K",
+            repo.full()
+        ));
         let full = repo.full();
         let width = ui
             .painter()

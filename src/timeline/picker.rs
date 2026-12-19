@@ -19,7 +19,7 @@ fn filter(ui: &mut Ui, r: Rect, query: &mut String, id: &str) -> Response {
             .id(Id::new(id))
             .frame(false)
             .font(font(13., false))
-            .hint_text("Filtrer les branches"),
+            .hint_text(tr!("Filter branches", "Filtrer les branches")),
     );
     if cancel
         && tool(
@@ -27,7 +27,7 @@ fn filter(ui: &mut Ui, r: Rect, query: &mut String, id: &str) -> Response {
             Rect::from_center_size(r.right_center() - vec2(14., 0.), Vec2::splat(22.)),
             ("clear", id),
             ic::X,
-            "Effacer",
+            tr!("Clear", "Effacer"),
             DIM,
         )
     {
@@ -103,8 +103,10 @@ impl App {
             .x
             .min(max);
         let field = rect(x, mid - 17., width + 65., 35.);
-        let pick =
-            hit(ui, field, "choose-tip").on_hover_text("Changer de branche dans l’historique");
+        let pick = hit(ui, field, "choose-tip").on_hover_text(tr!(
+            "Switch branches in history",
+            "Changer de branche dans l’historique"
+        ));
         panel(ui, field, 7., if pick.hovered() { RAISED } else { PANEL });
         icon(
             ui,
@@ -151,7 +153,7 @@ impl App {
                 bold(
                     ui,
                     top.left_center() - vec2(0., 6.),
-                    "Historique d’une branche",
+                    tr!("Branch history", "Historique d’une branche"),
                     18.,
                     TEXT,
                 );
@@ -160,7 +162,7 @@ impl App {
                     Rect::from_center_size(top.right_center() - vec2(15., 6.), Vec2::splat(28.)),
                     "dismiss",
                     ic::X,
-                    "Fermer",
+                    tr!("Close", "Fermer"),
                     MUTED,
                 );
                 let (field, _) = ui.allocate_exact_size(vec2(427., 33.), Sense::hover());
@@ -231,7 +233,13 @@ impl App {
                     },
                 );
                 if visible.is_empty() {
-                    center(ui, area.center(), "Aucune branche trouvée", 14., MUTED);
+                    center(
+                        ui,
+                        area.center(),
+                        tr!("No matching branches", "Aucune branche trouvée"),
+                        14.,
+                        MUTED,
+                    );
                 }
                 close
             });
@@ -269,10 +277,10 @@ impl App {
         let n = filtered.iter().filter(|&&i| h.enabled[i]).count();
         let top = rect(x + 6., y + 5., w - 12., 37.);
         let all = hit(ui, top, "all-tips").on_hover_text(match (narrowing, n == count) {
-            (true, true) => "Masquer les résultats du filtre",
-            (true, false) => "Afficher les résultats du filtre",
-            (false, true) => "Tout masquer",
-            (false, false) => "Afficher toutes les branches",
+            (true, true) => tr!("Hide matching branches", "Masquer les résultats du filtre"),
+            (true, false) => tr!("Show matching branches", "Afficher les résultats du filtre"),
+            (false, true) => tr!("Hide all", "Tout masquer"),
+            (false, false) => tr!("Show all branches", "Afficher toutes les branches"),
         });
         if all.hovered() {
             fill(ui, top, 7., PANEL);
@@ -287,7 +295,11 @@ impl App {
         bold(
             ui,
             pos2(x + 38., top.center().y),
-            if narrowing { "Résultats" } else { "Branches" },
+            if narrowing {
+                tr!("Results", "Résultats")
+            } else {
+                "Branches"
+            },
             14.5,
             TEXT,
         );
@@ -314,9 +326,9 @@ impl App {
                 ui,
                 list.center(),
                 if h.tips.is_empty() {
-                    "Aucune branche"
+                    tr!("No branches", "Aucune branche")
                 } else {
-                    "Aucun résultat"
+                    tr!("No results", "Aucun résultat")
                 },
                 13.,
                 MUTED,
@@ -340,12 +352,13 @@ impl App {
                     ("toggle", i),
                 )
                 .on_hover_text(if on {
-                    "Masquer cette branche"
+                    tr!("Hide this branch", "Masquer cette branche")
                 } else {
-                    "Afficher cette branche"
+                    tr!("Show this branch", "Afficher cette branche")
                 });
                 let name = Rect::from_min_max(row.min + vec2(33., 0.), row.max - vec2(31., 0.));
-                let select = hit(ui, name, ("jump", i)).on_hover_text(format!(
+                let select = hit(ui, name, ("jump", i)).on_hover_text(tr_format!(
+                    "{}   {}\n{}   Jump to commit\nCtrl + click to isolate this branch",
                     "{}   {}\n{}   Aller au commit\nCtrl + clic pour isoler cette branche",
                     t.label(),
                     source_text(t.source),
@@ -390,7 +403,7 @@ impl App {
                 } else if t.source == Source::Tracking {
                     "Fetch"
                 } else if default {
-                    "Défaut"
+                    tr!("Default", "Défaut")
                 } else {
                     ""
                 };
@@ -438,7 +451,7 @@ impl App {
                         ),
                         ("only", i),
                         ic::CROSSHAIR_SIMPLE,
-                        "Afficher uniquement cette branche",
+                        tr!("Show only this branch", "Afficher uniquement cette branche"),
                         MUTED,
                     )
                 {
@@ -477,7 +490,8 @@ impl App {
         let foot = rect(x + 9., r.bottom() - 38., w - 18., 33.);
         rule(ui, foot.left_top(), foot.right_top());
         if let Some(i) = e.trace_tip {
-            let clear = hit(ui, foot, "clear-trace").on_hover_text("Quitter le suivi   Échap");
+            let clear = hit(ui, foot, "clear-trace")
+                .on_hover_text(tr!("Stop tracking   Esc", "Quitter le suivi   Échap"));
             icon(
                 ui,
                 foot.left_center() + vec2(11., 0.),
@@ -512,7 +526,7 @@ impl App {
                 ui,
                 foot.left_center() + vec2(24., 0.),
                 foot.width() - 24.,
-                "Clic sur le nom pour suivre",
+                tr!("Click a name to track", "Clic sur le nom pour suivre"),
                 12.,
                 MUTED,
                 false,

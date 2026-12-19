@@ -135,10 +135,16 @@ impl Load {
         }
         if !remote.is_empty() && active() {
             if self.offline {
-                bail!("GitHub en pause. Seuls les commits disponibles sur ce PC sont affichés.");
+                bail!(tr!(
+                    "GitHub sync is paused. Only commits available on this PC are shown.",
+                    "GitHub en pause. Seuls les commits disponibles sur ce PC sont affichés."
+                ));
             }
             let Some(name) = &self.repo else {
-                bail!("Aucune origine GitHub disponible.")
+                bail!(tr!(
+                    "No GitHub remote available.",
+                    "Aucune origine GitHub disponible."
+                ))
             };
             let api = session.connect(&self.account)?;
             let mut missing = 0;
@@ -153,11 +159,17 @@ impl Load {
                 }
             }
             if missing > 0 {
-                bail!("{missing} référence(s) introuvable(s) sur GitHub. Actualisez le dépôt.");
+                tr_bail!(
+                    "Missing refs on GitHub: {missing}. Refresh the repository.",
+                    "{missing} référence(s) introuvable(s) sur GitHub. Actualisez le dépôt."
+                );
             }
         }
         if unavailable > 0 {
-            bail!("{unavailable} référence(s) introuvable(s) sur ce PC. Actualisez le dépôt.");
+            tr_bail!(
+                "Missing refs on this PC: {unavailable}. Refresh the repository.",
+                "{unavailable} référence(s) introuvable(s) sur ce PC. Actualisez le dépôt."
+            );
         }
         Ok(())
     }

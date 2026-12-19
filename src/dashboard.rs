@@ -17,7 +17,13 @@ impl App {
         let compact = w < 100.;
         if !compact {
             bold(ui, pos2(61., 35.), "GitLuneo", 20., TEXT);
-            txt(ui, pos2(25., 94.), "Espace de travail", 13., DIM);
+            txt(
+                ui,
+                pos2(25., 94.),
+                tr!("Workspace", "Espace de travail"),
+                13.,
+                DIM,
+            );
         }
         let toggle = if compact {
             rect(18., 72., 34., 32.)
@@ -34,18 +40,18 @@ impl App {
                 ic::SIDEBAR_SIMPLE
             },
             if compact {
-                "Développer   Ctrl+B"
+                tr!("Expand   Ctrl+B", "Développer   Ctrl+B")
             } else {
-                "Replier   Ctrl+B"
+                tr!("Collapse   Ctrl+B", "Replier   Ctrl+B")
             },
             MUTED,
         ) {
             self.toggle_sidebar();
         }
         for (i, (page, ico, label)) in [
-            (Page::Home, ic::STACK, "Mes dépôts"),
-            (Page::GraphIndex, ic::GIT_FORK, "Graphe"),
-            (Page::Activity, ic::PULSE, "Activité"),
+            (Page::Home, ic::STACK, tr!("My repositories", "Mes dépôts")),
+            (Page::GraphIndex, ic::GIT_FORK, tr!("Graph", "Graphe")),
+            (Page::Activity, ic::PULSE, tr!("Activity", "Activité")),
         ]
         .iter()
         .enumerate()
@@ -91,7 +97,11 @@ impl App {
             txt(
                 ui,
                 pos2(25., 293.),
-                if fav { "Favoris" } else { "Récents" },
+                if fav {
+                    tr!("Favorites", "Favoris")
+                } else {
+                    tr!("Recent", "Récents")
+                },
                 13.,
                 DIM,
             );
@@ -138,9 +148,15 @@ impl App {
         let color = if active { ACCENT } else { MUTED };
         icon(ui, pos2(34., settings.center().y), ic::GEAR_SIX, 20., color);
         if !compact {
-            txt(ui, pos2(56., settings.center().y), "Réglages", 14.5, color);
+            txt(
+                ui,
+                pos2(56., settings.center().y),
+                tr!("Settings", "Réglages"),
+                14.5,
+                color,
+            );
         } else {
-            resp.on_hover_text("Réglages");
+            resp.on_hover_text(tr!("Settings", "Réglages"));
         }
         rule(
             ui,
@@ -181,17 +197,17 @@ impl App {
     }
     pub fn status(&self) -> (&'static str, C) {
         if self.snap.login.is_empty() && self.prefs.offline {
-            ("Mode local", DIM)
+            (tr!("Local mode", "Mode local"), DIM)
         } else if self.prefs.offline {
-            ("En pause", DIM)
+            (tr!("Paused", "En pause"), DIM)
         } else if self.busy {
-            ("Synchronisation", BLUE)
+            (tr!("Syncing", "Synchronisation"), BLUE)
         } else if !self.warning.is_empty() {
-            ("À vérifier", GOLD)
+            (tr!("Review", "À vérifier"), GOLD)
         } else if self.snap.login.is_empty() {
-            ("Non connecté", DIM)
+            (tr!("Signed out", "Non connecté"), DIM)
         } else {
-            ("Connecté", MINT)
+            (tr!("Connected", "Connecté"), MINT)
         }
     }
     pub fn top(&mut self, ui: &mut Ui, r: Rect) {
@@ -212,7 +228,7 @@ impl App {
                 ui,
                 rect(right - 185., 17., 185., 36.),
                 "folder",
-                "Ajouter un dossier",
+                tr!("Add folder", "Ajouter un dossier"),
                 ic::FOLDER_PLUS,
                 true,
             )
@@ -243,9 +259,12 @@ impl App {
             TextEdit::singleline(&mut self.query)
                 .id(Id::new("search"))
                 .hint_text(if search.width() > 365. {
-                    "Rechercher un dépôt ou une branche"
+                    tr!(
+                        "Find a repository or branch",
+                        "Rechercher un dépôt ou une branche"
+                    )
                 } else {
-                    "Rechercher…"
+                    tr!("Search…", "Rechercher…")
                 })
                 .font(font(14., false))
                 .frame(false)
@@ -269,25 +288,36 @@ impl App {
             rect(search.right() - 33., 20., 28., 28.),
             "clear",
             ic::X,
-            "Effacer",
+            tr!("Clear", "Effacer"),
             DIM,
         ) {
             self.query.clear();
         }
-        if tool(ui, sync, "sync", ic::ARROW_CLOCKWISE, "Synchroniser", MUTED) {
+        if tool(
+            ui,
+            sync,
+            "sync",
+            ic::ARROW_CLOCKWISE,
+            tr!("Sync", "Synchroniser"),
+            MUTED,
+        ) {
             self.refresh_local();
             self.sync();
         }
         let label = if self.prefs.offline && self.snap.login.is_empty() {
-            "Mode local".to_owned()
+            tr!("Local mode", "Mode local").to_owned()
         } else if self.prefs.offline {
-            "GitHub en pause".to_owned()
+            tr!("GitHub paused", "GitHub en pause").to_owned()
         } else if self.busy {
-            "Synchronisation…".into()
+            tr!("Syncing…", "Synchronisation…").into()
         } else if self.snap.synced == 0 {
-            "En attente de GitHub".into()
+            tr!("Waiting for GitHub", "En attente de GitHub").into()
         } else {
-            format!("Dernière synchro {}", age(self.snap.synced).to_lowercase())
+            tr_format!(
+                "Last sync {}",
+                "Dernière synchro {}",
+                age(self.snap.synced).to_lowercase()
+            )
         };
         if show_time {
             ui.painter().text(
@@ -316,44 +346,56 @@ impl App {
         let mut clicked = None;
         for (i, (label, value, ico, detail, tip, filter)) in [
             (
-                "Sur GitHub",
+                tr!("On GitHub", "Sur GitHub"),
                 cloud,
                 ic::GITHUB_LOGO,
-                format!("{private} privé{}", if private == 1 { "" } else { "s" }),
-                "Afficher les dépôts GitHub",
+                if private == 1 {
+                    tr!("1 private", "1 privé").to_owned()
+                } else {
+                    tr_format!("{private} private", "{private} privés")
+                },
+                tr!("Show GitHub repositories", "Afficher les dépôts GitHub"),
                 Some(Filter::Cloud),
             ),
             (
-                "Sur ce PC",
+                tr!("On this PC", "Sur ce PC"),
                 pc,
                 ic::DESKTOP,
-                format!(
-                    "{local} copie{} locale{}",
-                    if local == 1 { "" } else { "s" },
-                    if local == 1 { "" } else { "s" }
+                if local == 1 {
+                    tr!("1 local copy", "1 copie locale").to_owned()
+                } else {
+                    tr_format!("{local} local copies", "{local} copies locales")
+                },
+                tr!(
+                    "Show repositories on this PC",
+                    "Afficher les dépôts présents sur ce PC"
                 ),
-                "Afficher les dépôts présents sur ce PC",
                 Some(Filter::Local),
             ),
             (
                 "Branches",
                 branches,
                 ic::GIT_BRANCH,
-                "Voir le graphe".to_owned(),
-                "Comparer les branches locales et distantes",
+                tr!("View graph", "Voir le graphe").to_owned(),
+                tr!(
+                    "Compare local and remote branches",
+                    "Comparer les branches locales et distantes"
+                ),
                 None,
             ),
             (
                 "Pull requests",
                 prs,
                 ic::GIT_PULL_REQUEST,
-                format!(
-                    "{} dépôt{} concerné{}",
-                    with_pr,
-                    if with_pr == 1 { "" } else { "s" },
-                    if with_pr == 1 { "" } else { "s" }
+                if with_pr == 1 {
+                    tr!("1 repository", "1 dépôt concerné").to_owned()
+                } else {
+                    tr_format!("{with_pr} repositories", "{with_pr} dépôts concernés")
+                },
+                tr!(
+                    "Show repositories with open PRs",
+                    "Afficher les dépôts avec des PR ouvertes"
                 ),
-                "Afficher les dépôts avec des PR ouvertes",
                 Some(Filter::Pulls),
             ),
         ]
@@ -415,11 +457,11 @@ impl App {
     pub fn filters(&mut self, ui: &Ui, r: Rect) {
         let mut x = r.left();
         for (filter, label, width) in [
-            (Filter::All, "Tous", 55.),
+            (Filter::All, tr!("All", "Tous"), 55.),
             (Filter::Cloud, "GitHub", 70.),
-            (Filter::Local, "Sur ce PC", 88.),
-            (Filter::Attention, "À vérifier", 85.),
-            (Filter::Stars, "Favoris", 72.),
+            (Filter::Local, tr!("On this PC", "Sur ce PC"), 88.),
+            (Filter::Attention, tr!("Review", "À vérifier"), 85.),
+            (Filter::Stars, tr!("Favorites", "Favoris"), 72.),
             (Filter::Pulls, "PR", 45.),
         ] {
             let area = rect(x, r.top(), width, 32.);
@@ -448,7 +490,7 @@ impl App {
             x += width + 3.;
         }
         let area = rect(r.right() - 154., r.top(), 154., 32.);
-        let sort = hit(ui, area, "sort").on_hover_text("Changer le tri");
+        let sort = hit(ui, area, "sort").on_hover_text(tr!("Change sort order", "Changer le tri"));
         surface(ui, &sort, area, false, BG);
         icon(
             ui,
@@ -461,9 +503,9 @@ impl App {
             ui,
             area.left_center() + vec2(31., 0.),
             if self.sort_alpha {
-                "Nom de A à Z"
+                tr!("Name A to Z", "Nom de A à Z")
             } else {
-                "Activité récente"
+                tr!("Recent activity", "Activité récente")
             },
             13.5,
             MUTED,
@@ -485,7 +527,13 @@ impl App {
                 rect(x + stats - 26., y - 17., w - stats + 38., 188.),
             );
         }
-        bold(ui, pos2(x, y + 26.), "Mes dépôts", 31., TEXT);
+        bold(
+            ui,
+            pos2(x, y + 26.),
+            tr!("My repositories", "Mes dépôts"),
+            31.,
+            TEXT,
+        );
         self.stats(ui, rect(x - 9., y + 64., stats, 81.));
         self.filters(ui, rect(x, y + 177., w, 32.));
         let table = rect(x, y + 223., w, r.height() - 223.);
@@ -502,10 +550,21 @@ impl App {
         let count = x + w * 0.64;
         let date = x + w * 0.773;
         for (p, s) in [
-            (x + 12., format!("Dépôts   {}", v.len())),
+            (
+                x + 12.,
+                tr_format!("Repositories   {}", "Dépôts   {}", v.len()),
+            ),
             (src, "Source".into()),
-            (count, if graph { "Références" } else { "Branches" }.into()),
-            (date, "Activité".into()),
+            (
+                count,
+                if graph {
+                    tr!("Refs", "Références")
+                } else {
+                    "Branches"
+                }
+                .into(),
+            ),
+            (date, tr!("Activity", "Activité").into()),
         ] {
             txt(ui, pos2(p, head), &s, 13., DIM);
         }
@@ -517,24 +576,33 @@ impl App {
                     ui,
                     area,
                     ic::CLOUD_ARROW_DOWN,
-                    "Lecture de GitHub…",
-                    "Tu peux déjà ajouter un dossier local.",
+                    tr!("Loading from GitHub…", "Lecture de GitHub…"),
+                    tr!(
+                        "You can add a local folder now.",
+                        "Tu peux déjà ajouter un dossier local."
+                    ),
                 );
             } else if self.repos.is_empty() {
                 empty(
                     ui,
                     area,
                     ic::FOLDER_PLUS,
-                    "Aucun dépôt",
-                    "Ajoute un dossier ou connecte GitHub dans les réglages.",
+                    tr!("No repositories yet", "Aucun dépôt"),
+                    tr!(
+                        "Add a folder or connect GitHub in Settings.",
+                        "Ajoute un dossier ou connecte GitHub dans les réglages."
+                    ),
                 );
             } else {
                 empty(
                     ui,
                     area,
                     ic::MAGNIFYING_GLASS,
-                    "Aucun résultat",
-                    "Essaie un autre filtre ou une autre recherche.",
+                    tr!("No results", "Aucun résultat"),
+                    tr!(
+                        "Try a different filter or search.",
+                        "Essaie un autre filtre ou une autre recherche."
+                    ),
                 );
             }
             return;
@@ -610,7 +678,7 @@ impl App {
                         s.push_str(&r.language);
                     }
                     if r.archived {
-                        s.push_str("   Archivé");
+                        s.push_str(tr!("   Archived", "   Archivé"));
                     }
                     s
                 } else {
@@ -677,9 +745,9 @@ impl App {
                     ("fav", &repo.key),
                     ic::STAR,
                     if star {
-                        "Retirer des favoris"
+                        tr!("Remove from favorites", "Retirer des favoris")
                     } else {
-                        "Ajouter aux favoris"
+                        tr!("Add to favorites", "Ajouter aux favoris")
                     },
                     if star {
                         GOLD

@@ -63,7 +63,7 @@ impl Display {
     }
     fn attach(window: &Window, device: ID3D11Device) -> Result<Self> {
         let RawWindowHandle::Win32(handle) = window.window_handle()?.as_raw() else {
-            bail!("Win32 requis")
+            bail!(tr!("Win32 required", "Win32 requis"))
         };
         let hwnd = HWND(handle.hwnd.get() as _);
         let size = window.inner_size();
@@ -138,7 +138,10 @@ impl Display {
                     .CreateRenderTargetView(&target, None, Some(&mut self.view))?;
             }
         }
-        let view = self.view.as_ref().context("Écran indisponible")?;
+        let view = self
+            .view
+            .as_ref()
+            .context(tr!("Display unavailable", "Écran indisponible"))?;
         // SAFETY: the view and immediate context share a live device.
         unsafe {
             self.context
@@ -163,7 +166,7 @@ impl Display {
             let mut staging = None;
             self.device
                 .CreateTexture2D(&desc, None, Some(&mut staging))?;
-            let staging = staging.context("copie")?;
+            let staging = staging.context(tr!("Copy", "copie"))?;
             self.context.CopyResource(&staging, &target);
             let mut mapped = D3D11_MAPPED_SUBRESOURCE::default();
             self.context
@@ -319,10 +322,10 @@ impl Desktop {
             Some(Theme::Dark),
             Some(8192),
         );
-        let app = startup
-            .join()
-            .ok()
-            .context("Le chargement de l’espace de travail a échoué")?;
+        let app = startup.join().ok().context(tr!(
+            "Could not load the workspace",
+            "Le chargement de l’espace de travail a échoué"
+        ))?;
         #[cfg(feature = "qa")]
         crate::qa::mark("ready");
         Ok(Self {
@@ -540,7 +543,10 @@ pub fn run() {
         Ok(())
     })();
     if let Err(e) = result {
-        let error = windows::core::HSTRING::from(format!("Impossible d’afficher GitLuneo.\n{e:#}"));
+        let error = windows::core::HSTRING::from(tr_format!(
+            "Could not display GitLuneo.\n{e:#}",
+            "Impossible d’afficher GitLuneo.\n{e:#}"
+        ));
         // SAFETY: both UTF-16 strings live through the synchronous dialog.
         unsafe {
             MessageBoxW(None, &error, w!("GitLuneo"), MB_ICONERROR | MB_OK);

@@ -2,6 +2,8 @@
 
 Start from an issue describing what the user sees, how to reproduce it and which version you tested. Keep pull requests focused and include before-and-after screenshots for UI changes. Use fictitious data in examples.
 
+Write commit subjects, commit bodies and the main documentation in English. Provide English and French for every user-facing label. Use `tr!` or `tr_format!` with English first. Keep repository names, branch names and commit messages unchanged.
+
 Use Windows x64, stable Rust MSVC, the Visual Studio C++ Build Tools, the Windows SDK and Git for Windows.
 
 ```powershell
