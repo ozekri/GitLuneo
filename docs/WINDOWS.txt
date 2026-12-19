@@ -1,0 +1,27 @@
+GitLuneo for Windows x64
+========================
+
+Start GitLuneo.exe. Choose “Continuer en local” to explore folders on
+your PC. Use “Ajouter un dossier” to select a project folder. No account
+is required for local browsing.
+
+To connect GitHub.com, install a recent Git for Windows with Git Credential
+Manager from https://gitforwindows.org/. Restart GitLuneo if your PATH
+changed. Click “Se connecter avec GitHub”, finish signing in through your
+browser and select the account you want to use. The interface is in French.
+
+Use Réglages > Compte GitHub to change accounts or disconnect. This clears
+the active GitHub cache and favorites in GitLuneo. Local folders are shared
+on the same Windows profile. Git Credential Manager keeps its sign-ins.
+
+Both editions store local metadata in %LOCALAPPDATA%\GitLuneo. The portable
+edition does not need installation and uses this same Windows profile.
+To clear the cache and settings, choose Réglages > Effacer mes données.
+This does not delete your projects. Uninstallation keeps the cache.
+
+Go to Réglages > Rechercher des mises à jour to check for stable releases.
+Choose Mettre à jour et redémarrer to download, verify and restart.
+Keep all four files together in a writable folder. Automatic checks are
+optional and run only while the app is open. Local mode defaults to off.
+For manual upgrades, close GitLuneo and run the new installer or extract
+the complete portable archive. Only download from the official releases.

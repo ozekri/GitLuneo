@@ -1,0 +1,27 @@
+name: Bug report
+description: Report a problem in the Windows app
+title: "[Bug] "
+body:
+  - type: markdown
+    attributes:
+      value: Use synthetic data. Remove private names, paths and tokens. See SECURITY.md for confidential issues. Questions in French or English are welcome.
+  - type: input
+    id: version
+    attributes:
+      label: GitLuneo version, Windows version and installation type
+      placeholder: 0.4.0, Windows 11 x64, portable ZIP
+    validations:
+      required: true
+  - type: textarea
+    id: steps
+    attributes:
+      label: How can we reproduce this?
+      description: Include whether you used local mode or GitHub, and what you clicked.
+    validations:
+      required: true
+  - type: textarea
+    id: result
+    attributes:
+      label: What happened and what did you expect?
+    validations:
+      required: true

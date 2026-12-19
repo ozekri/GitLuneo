@@ -1,0 +1,16 @@
+name: Feature request
+description: Suggest an improvement in English or French
+body:
+  - type: textarea
+    id: use-case
+    attributes:
+      label: What are you trying to do?
+      description: Give a concrete example with fictitious repository names.
+    validations:
+      required: true
+  - type: textarea
+    id: idea
+    attributes:
+      label: How should GitLuneo help?
+    validations:
+      required: true
