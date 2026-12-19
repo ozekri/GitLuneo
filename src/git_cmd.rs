@@ -32,7 +32,7 @@ fn locate(dirs: impl Iterator<Item = PathBuf>) -> Option<PathBuf> {
         .find(|p| p.is_file())
 }
 
-pub(crate) fn command() -> Result<Command> {
+fn candidates() -> impl Iterator<Item = PathBuf> {
     use windows_sys::Win32::System::Registry::{HKEY_CURRENT_USER, HKEY_LOCAL_MACHINE};
     let path = env::var_os("PATH").unwrap_or_default();
     let roots = [HKEY_CURRENT_USER, HKEY_LOCAL_MACHINE]
@@ -41,7 +41,43 @@ pub(crate) fn command() -> Result<Command> {
         .chain(env::var_os("LOCALAPPDATA").map(|p| PathBuf::from(p).join("Programs/Git")))
         .chain(env::var_os("ProgramFiles").map(|p| PathBuf::from(p).join("Git")));
     let dirs = env::split_paths(&path).chain(roots.map(|p| p.join("cmd")));
-    let exe = locate(dirs).context(tr!(
+    dirs.collect::<Vec<_>>().into_iter()
+}
+
+pub(crate) fn manager() -> Result<Command> {
+    let (path, dir) = locate_manager(candidates()).context(tr!(
+        "Git Credential Manager is missing. Run GitLuneo Setup again.",
+        "Git Credential Manager absent. Relance l’installeur de GitLuneo."
+    ))?;
+    let mut cmd = Command::new(path);
+    let inherited = env::var_os("PATH").unwrap_or_default();
+    let paths =
+        std::iter::once(dir).chain(env::split_paths(&inherited).filter(|p| p.is_absolute()));
+    cmd.env("PATH", env::join_paths(paths)?);
+    Ok(cmd)
+}
+
+// Invoke only a manager installed alongside Git, not a helper selected by
+// repository config or an executable found in the working directory.
+fn locate_manager(dirs: impl Iterator<Item = PathBuf>) -> Option<(PathBuf, PathBuf)> {
+    for dir in dirs.filter(|p| p.is_absolute() && p.join("git.exe").is_file()) {
+        for rel in [
+            "git-credential-manager.exe",
+            "../mingw64/bin/git-credential-manager.exe",
+            "../mingw64/libexec/git-core/git-credential-manager.exe",
+            "../libexec/git-core/git-credential-manager.exe",
+        ] {
+            let path = dir.join(rel);
+            if path.is_file() {
+                return Some((path, dir));
+            }
+        }
+    }
+    None
+}
+
+pub(crate) fn command() -> Result<Command> {
+    let exe = locate(candidates()).context(tr!(
         "This operation requires Git. Run GitLuneo Setup again to install it.",
         "Cette opération nécessite Git. Relance l’installeur de GitLuneo pour l’ajouter."
     ))?;
@@ -60,8 +96,20 @@ mod tests {
         let file = installed.join("git.exe");
         std::fs::write(&file, b"mock")?;
         assert_eq!(
-            locate([dir.path().to_owned(), installed].into_iter()),
+            locate([dir.path().to_owned(), installed.clone()].into_iter()),
             Some(file)
+        );
+        assert!(locate_manager(std::iter::once(installed.clone())).is_none());
+        let bin = dir.path().join("Git test/mingw64/bin");
+        std::fs::create_dir_all(&bin)?;
+        let manager = bin.join("git-credential-manager.exe");
+        std::fs::write(&manager, b"fixture")?;
+        assert_eq!(
+            locate_manager(std::iter::once(installed))
+                .unwrap()
+                .0
+                .canonicalize()?,
+            manager.canonicalize()?
         );
         Ok(())
     }

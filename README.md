@@ -14,7 +14,7 @@
 </p>
 
 <p align="center">
-  Choose which repositories GitLuneo can access. GitLuneo starts with read-only access. <a href="PRIVACY.md">Privacy</a><br>
+  Sign in with Git Credential Manager. GitLuneo starts in read-only mode. <a href="PRIVACY.md">Privacy</a><br>
   Compare local and remote branches. Select a branch to trace its commits and merges.<br>
   Switch between English and French on the welcome screen or in <strong>Settings</strong>.
 </p>

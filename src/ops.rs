@@ -821,7 +821,7 @@ mod tests {
     #[test]
     fn auth_is_ephemeral_and_scoped_to_one_repository() -> Result<()> {
         let dir = tempdir()?;
-        let grant = crate::auth::Grant::new(&format!("github_pat_{}", "a".repeat(55)), false)?;
+        let grant = crate::auth::Grant::new(&format!("gho_{}", "a".repeat(36)), false)?;
         let mut c = git_command(dir.path())?;
         let url = "https://github.com/demo/project.git";
         authenticated(&mut c, url, &grant);

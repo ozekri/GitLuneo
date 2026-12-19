@@ -15,8 +15,8 @@ use std::{
 
 pub enum Request {
     Accounts,
-    Connect(crate::auth::Grant),
-    Restrict(String),
+    Connect(crate::auth::SignIn),
+    SetWrite(String, bool),
     Forget(String, bool),
     Sync(String),
     Focus(String),
@@ -31,9 +31,9 @@ pub enum Task {
     Create(PathBuf, String, String),
 }
 pub enum Event {
-    Accounts(Result<Vec<String>, String>),
+    Accounts(Result<Vec<String>, String>, bool),
     Sync(Result<(String, Vec<Remote>, bool), String>),
-    Restricted(Result<(), String>),
+    AccessChanged(Result<bool, String>),
     Focus(String, Result<Remote, String>),
     Scan(Vec<PathBuf>, Vec<Local>, usize, usize),
     Update(Local),
@@ -139,23 +139,35 @@ fn network(net: Receiver<Request>, out: Port, session: Session) {
             }
             Request::Accounts => {
                 let accounts = github::accounts().map_err(|e| e.to_string());
-                out.send(Event::Accounts(accounts));
+                out.send(Event::Accounts(accounts, crate::git_cmd::manager().is_ok()));
             }
-            Request::Restrict(account) => {
+            Request::SetWrite(account, write) => {
                 let result = (|| -> anyhow::Result<()> {
                     let mut grant = crate::auth::load(&account)?;
-                    grant.write = false;
+                    grant.write = write;
                     crate::auth::save(&account, &grant)
                 })();
                 session.replace(None);
-                out.send(Event::Restricted(result.map_err(|e| e.to_string())));
+                out.send(Event::AccessChanged(
+                    result.map(|()| write).map_err(|e| e.to_string()),
+                ));
             }
             Request::Sync(_) | Request::Connect(_) => {
                 let result = (|| -> anyhow::Result<_> {
                     let (api, account, grant) = match job {
-                        Request::Connect(grant) => {
+                        Request::Connect(flow) => {
+                            let (expected, grant) = flow.start()?;
+                            flow.check()?;
                             let (api, name) = github::Api::from_grant(&grant)?;
-                            (api, name, Some(grant))
+                            flow.check()?;
+                            anyhow::ensure!(
+                                expected.eq_ignore_ascii_case(&name),
+                                tr!(
+                                    "Git and GitHub returned different accounts.",
+                                    "Les comptes Git et GitHub ne correspondent pas."
+                                )
+                            );
+                            (api, name, Some((flow, grant)))
                         }
                         Request::Sync(account) => {
                             anyhow::ensure!(
@@ -176,7 +188,8 @@ fn network(net: Receiver<Request>, out: Port, session: Session) {
                         )
                     );
                     // A failed login must not replace a previously working credential.
-                    if let Some(grant) = grant {
+                    if let Some((flow, grant)) = grant {
+                        flow.check()?;
                         crate::auth::save(&login, &grant)?;
                     }
                     let write = api.write;

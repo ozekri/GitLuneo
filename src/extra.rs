@@ -36,18 +36,18 @@ impl App {
         let description = if self.warning.is_empty() {
             if self.snap.login.is_empty() {
                 tr!(
-                    "Read only by default. Choose repositories and permissions on GitHub.",
-                    "Lecture seule par défaut. Tu choisis les dépôts et les droits sur GitHub."
+                    "Connect with Git Credential Manager. GitLuneo starts in read-only mode.",
+                    "Connexion via Git Credential Manager. Lecture seule dans GitLuneo par défaut."
                 )
-            } else if !self.prefs.fine_grained {
+            } else if !self.prefs.gcm {
                 tr!(
-                    "Previous access disabled. Choose a new token to reconnect.",
-                    "Ancien accès désactivé. Choisis un nouveau jeton pour te reconnecter."
+                    "Sign in again with Git Credential Manager to resume syncing.",
+                    "Reconnecte-toi avec Git Credential Manager pour synchroniser tes dépôts."
                 )
             } else if self.write_enabled {
                 tr!(
-                    "Write access enabled for repositories authorized by your token.",
-                    "Écriture activée pour les dépôts autorisés par ton jeton."
+                    "GitLuneo can write to repositories allowed by GitHub.",
+                    "Écriture activée dans GitLuneo selon tes droits sur GitHub."
                 )
             } else {
                 tr!(
@@ -68,7 +68,7 @@ impl App {
             false,
         );
         if !self.snap.login.is_empty()
-            && self.prefs.fine_grained
+            && self.prefs.gcm
             && button(
                 ui,
                 rect(r.right() - 314., y + 81., 125., 36.),
@@ -146,7 +146,7 @@ impl App {
                 self.busy = self
                     .work
                     .tx
-                    .send(Request::Restrict(self.prefs.account.clone()))
+                    .send(Request::SetWrite(self.prefs.account.clone(), false))
                     .is_ok();
             }
             if button(

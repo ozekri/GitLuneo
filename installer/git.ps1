@@ -1,8 +1,8 @@
 # Windows PowerShell 5.1. Only extracted into the private NSIS plugin directory.
 [CmdletBinding()]
-param([switch]$Check)
+param([switch]$Check, [switch]$Repair)
 
-function Find-GitCommand {
+function Find-GitCommand([switch]$WithManager) {
     $dirs = @($env:Path -split ';' | ForEach-Object { $_.Trim('"') })
     foreach ($key in 'HKCU:\Software\GitForWindows', 'HKLM:\Software\GitForWindows') {
         $base = (Get-ItemProperty -LiteralPath $key -ErrorAction SilentlyContinue).InstallPath
@@ -14,9 +14,23 @@ function Find-GitCommand {
         if ($dir -notmatch '^[a-zA-Z]:[\\/]') { continue }
         $file = "$dir\git.exe"
         if (Test-Path -LiteralPath $file -PathType Leaf -ErrorAction SilentlyContinue) {
-            return $file
+            if (!$WithManager -or (Test-GitManager $dir)) { return $file }
         }
     }
+}
+
+function Test-GitManager([string]$Directory) {
+    foreach ($rel in 'git-credential-manager.exe', '..\mingw64\bin\git-credential-manager.exe',
+        '..\mingw64\libexec\git-core\git-credential-manager.exe', '..\libexec\git-core\git-credential-manager.exe') {
+        if (Test-Path -LiteralPath "$Directory\$rel" -PathType Leaf -ErrorAction SilentlyContinue) { return $true }
+    }
+    return $false
+}
+
+function Get-GitState {
+    if (Find-GitCommand -WithManager) { return 0 }
+    if (Find-GitCommand) { return 11 }
+    return 10
 }
 
 function Get-GitPackage($Release) {
@@ -106,8 +120,10 @@ function Invoke-GitSetup([string]$file) {
     if ($proc.ExitCode -ne 0) { throw 'Git setup failed.' }
 }
 
-function Install-GitDependency {
-    if (Find-GitCommand) { return }
+function Install-GitDependency([switch]$AllowRepair) {
+    $stateCode = Get-GitState
+    if ($stateCode -eq 0) { return }
+    if ($stateCode -eq 11 -and !$AllowRepair) { throw 'Existing Git installation needs user confirmation.' }
     $file = Join-Path $PSScriptRoot ("Git-" + [Guid]::NewGuid().ToString('N') + '.exe')
     try {
         $asset = Get-OfficialGitPackage $file
@@ -119,10 +135,12 @@ function Install-GitDependency {
                 throw 'Git package checksum mismatch.'
             }
             Confirm-GitSignature $file
-            if (Find-GitCommand) { return }
+            $stateCode = Get-GitState
+            if ($stateCode -eq 0) { return }
+            if ($stateCode -eq 11 -and !$AllowRepair) { throw 'Another Git installation appeared.' }
             Invoke-GitSetup $file
         } finally { $lock.Dispose() }
-        $git = Find-GitCommand
+        $git = Find-GitCommand -WithManager
         if (!$git -or (& $git --version) -notmatch '^git version ' -or $LASTEXITCODE) {
             throw 'Cannot find Git after setup.'
         }
@@ -134,10 +152,9 @@ function Install-GitDependency {
 if ($MyInvocation.InvocationName -ne '.') {
     $ErrorActionPreference = 'Stop'
     if ($Check) {
-        if (Find-GitCommand) { exit 0 }
-        exit 10
+        exit (Get-GitState)
     }
-    try { Install-GitDependency }
+    try { Install-GitDependency -AllowRepair:$Repair }
     catch { Write-Host 'Git for Windows setup failed.'; exit 1 }
     exit 0
 }

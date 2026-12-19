@@ -3,6 +3,9 @@
 param([switch] $TestWindow)
 $ErrorActionPreference = 'Stop'
 Set-Location -LiteralPath (Split-Path -Parent $PSScriptRoot)
+# Fixtures only. Never download or install Git on the runner.
+powershell.exe -NoProfile -NonInteractive -File ./scripts/test-git.ps1
+if ($LASTEXITCODE) {throw 'Git bootstrap validation failed'}
 $key = 'HKCU:\Software\Microsoft\Windows\CurrentVersion\Uninstall\GitLuneo'
 $shortcut = Join-Path ([Environment]::GetFolderPath('Programs')) 'GitLuneo.lnk'
 if ((Test-Path -LiteralPath $key) -or (Test-Path -LiteralPath $shortcut)) {

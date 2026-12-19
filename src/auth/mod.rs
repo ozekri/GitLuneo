@@ -1,27 +1,16 @@
-//! Personal tokens go straight to GitHub. Never read old OAuth grants or
-//! fall back to a Git helper with unrelated permissions.
+//! Only explicit GCM sign-ins may create sessions. Never import credentials from
+//! a repository, another Git helper or a previous version of GitLuneo.
+mod gcm;
+pub use gcm::{Method, SignIn};
+pub const REVOKE: &str = "https://github.com/settings/applications";
 mod vault;
 use anyhow::{Result, ensure};
 use serde::{Deserialize, Serialize};
 
-pub const TOKENS: &str = "https://github.com/settings/personal-access-tokens";
-pub const LEGACY: &str =
-    "https://github.com/settings/connections/applications/Ov23lipvs0mW3lllAZhJ";
 pub fn read_only() -> &'static str {
     tr!(
-        "GitHub is read only. Change access in Settings.",
-        "Lecture seule sur GitHub. Modifie ton accès dans Réglages."
-    )
-}
-
-pub fn create_url(write: bool) -> String {
-    let (label, contents) = if write {
-        (tr!("Write", "Ecriture"), "write")
-    } else {
-        (tr!("Read", "Lecture"), "read")
-    };
-    format!(
-        "{TOKENS}/new?name=GitLuneo%20{label}&expires_in=90&contents={contents}&pull_requests=read&actions=read"
+        "GitLuneo is read only. Change access in Settings.",
+        "Lecture seule dans GitLuneo. Modifie ton accès dans Réglages."
     )
 }
 
@@ -32,8 +21,8 @@ pub(crate) fn valid_login(s: &str) -> bool {
             .all(|c| c.is_ascii_alphanumeric() || matches!(c, b'-' | b'_'))
 }
 
-// This is an application-side ceiling, not a claim about a token's actual
-// server permissions. GitHub enforces the repository selection and scope.
+// Read-only is a local limit on GitLuneo operations. It cannot narrow
+// the OAuth permissions GitHub grants to Git Credential Manager.
 #[derive(Serialize, Deserialize)]
 pub struct Grant {
     pub(crate) token: String,
@@ -41,17 +30,16 @@ pub struct Grant {
     pub(crate) write: bool,
 }
 impl Grant {
-    pub fn new(input: &str, write: bool) -> Result<Self> {
-        let token = input.trim();
+    pub(crate) fn new(token: &str, write: bool) -> Result<Self> {
         ensure!(
-            token.starts_with("github_pat_")
+            token.starts_with("gho_")
                 && (32..=255).contains(&token.len())
                 && token
                     .bytes()
                     .all(|b| b.is_ascii_alphanumeric() || b == b'_'),
             tr!(
-                "Paste only a fine-grained GitHub token.",
-                "Colle un jeton GitHub à permissions fines, sans autre texte."
+                "Git did not return a GitHub OAuth session. Try signing in again.",
+                "Session GitHub non reconnue. Relance la connexion avec Git."
             )
         );
         Ok(Self {
@@ -86,8 +74,8 @@ pub(crate) fn load(login: &str) -> Result<Grant> {
     );
     let Some(bytes) = vault::read(login)? else {
         anyhow::bail!(tr!(
-            "Reconnect this account with a fine-grained token.",
-            "Reconnecte ce compte avec un jeton à permissions fines."
+            "Reconnect this account with Git.",
+            "Reconnecte ce compte avec Git."
         ));
     };
     let grant: Grant = serde_json::from_slice(&bytes).map_err(|_| {
@@ -104,7 +92,7 @@ pub(crate) fn forget(login: &str, all: bool) -> Result<()> {
         for user in users()? {
             vault::delete(&user)?;
         }
-        vault::retire_oauth()?;
+        vault::retire_legacy()?;
     } else if valid_login(login) {
         vault::delete(login)?;
         vault::delete_legacy(login)?;
@@ -116,35 +104,21 @@ pub(crate) fn forget(login: &str, all: bool) -> Result<()> {
 mod tests {
     use super::*;
     #[test]
-    fn templates_only_raise_contents_by_explicit_choice() {
-        for write in [false, true] {
-            let url = reqwest::Url::parse(&create_url(write)).unwrap();
-            assert_eq!(url.origin().ascii_serialization(), "https://github.com");
-            assert_eq!(url.path(), "/settings/personal-access-tokens/new");
-            let params: std::collections::BTreeMap<_, _> = url.query_pairs().collect();
-            assert_eq!(params.len(), 5);
-            assert_eq!(params["expires_in"], "90");
-            assert_eq!(params["contents"], if write { "write" } else { "read" });
-            assert_eq!(params["actions"], "read");
-            assert_eq!(params["pull_requests"], "read");
-        }
-    }
-    #[test]
-    fn reject_other_tokens_and_legacy_storage() {
-        for t in [
+    fn only_gcm_oauth_sessions_are_accepted_and_default_to_read_only() {
+        for token in [
             "",
-            "github_pat_short",
+            "gho_short",
             "ghp_classic",
-            "gho_legacy",
-            "github_pat_this_is_not_a_valid_token\nextra",
+            &format!("github_pat_{}", "a".repeat(55)),
+            &format!("gho_{}\\n", "x".repeat(40)),
         ] {
-            assert!(Grant::new(t, false).is_err());
+            assert!(Grant::new(token, true).is_err());
         }
-        let secret = format!("github_pat_{}", "x".repeat(55));
-        let g = Grant::new(&secret, false).unwrap();
-        assert!(g.require_write().is_err());
+        let secret = format!("gho_{}", "x".repeat(36));
+        let grant = Grant::new(&secret, false).unwrap();
+        assert!(grant.require_write().is_err());
         assert!(Grant::new(&secret, true).unwrap().require_write().is_ok());
         let missing: Grant = serde_json::from_value(serde_json::json!({"token":secret})).unwrap();
-        assert!(!missing.write);
+        assert!(missing.require_write().is_err());
     }
 }

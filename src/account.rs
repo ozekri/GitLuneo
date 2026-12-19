@@ -1,5 +1,4 @@
-//! Consent and token entry. Only an explicit click or paste reaches this screen.
-//! No token is ever painted, copied into a text editor, or saved to the UI cache.
+//! GitHub authorization is handled by Git Credential Manager, off the UI thread.
 use super::*;
 use gitluneo::auth;
 
@@ -7,16 +6,18 @@ use gitluneo::auth;
 pub(super) struct Picker {
     accounts: Vec<String>,
     loading: bool,
+    missing_git: bool,
     pub connecting: Option<String>,
+    pub flow: Option<auth::SignIn>,
     problem: String,
     reset: bool,
     legacy: bool,
     privacy: bool,
     pub(super) write: bool,
-    grant: Option<auth::Grant>,
     revoke: bool,
     from_settings: bool,
 }
+
 impl Picker {
     pub fn privacy(work: &Workers, legacy: bool) -> Self {
         Self {
@@ -25,42 +26,17 @@ impl Picker {
             ..Self::load(work)
         }
     }
-
-    fn open(&mut self, url: &str) {
-        self.problem.clear();
-        if open::that_detached(url).is_err() {
-            self.problem = tr!(
-                "Can't open your browser. Go to GitHub developer settings.",
-                "Navigateur indisponible. Ouvre les paramètres développeur de GitHub."
-            )
-            .into();
+    pub fn migration(work: &Workers) -> Self {
+        Self {
+            legacy: true,
+            ..Self::load(work)
         }
     }
 
-    fn choose_mode(&mut self, write: bool) {
-        if self.write != write {
-            self.grant = None;
-            self.problem.clear();
-            self.write = write;
-        }
-    }
-
-    fn accept_paste(&mut self, value: &str) {
-        self.grant = None;
-        match auth::Grant::new(value, self.write) {
-            Ok(grant) => {
-                self.grant = Some(grant);
-                self.problem.clear();
-            }
-            Err(e) => self.problem = e.to_string(),
-        }
-    }
-
-    fn consent(&mut self, ui: &mut Ui, area: Rect, connected: bool) -> Option<auth::Grant> {
+    fn show_privacy(&mut self, ui: &mut Ui, area: Rect, signed_in: bool) -> bool {
         let x = area.left();
         let y = area.top();
         let w = area.width();
-        let mid = x + w / 2.;
         bold(
             ui,
             pos2(x + 46., y + 21.),
@@ -68,300 +44,165 @@ impl Picker {
             26.,
             TEXT,
         );
+        bold(ui, pos2(x, y + 76.), "Git Credential Manager", 19., TEXT);
+        for (i, line) in [
+            tr!(
+                "GitHub may grant read and write access to public and private repositories,",
+                "GitHub peut accorder la lecture et l’écriture sur les dépôts publics et privés,"
+            ),
+            tr!(
+                "workflows and gists. Review the authorization on GitHub.",
+                "les workflows et les gists. Vérifie l’autorisation sur GitHub."
+            ),
+            tr!(
+                "GitLuneo connects directly to GitHub. Windows stores your session.",
+                "GitLuneo communique directement avec GitHub. Windows garde ta session."
+            ),
+            tr!(
+                "Local history and repository names are cached on this PC without encryption.",
+                "Le cache local contient l’historique et les noms des dépôts en clair."
+            ),
+        ]
+        .iter()
+        .enumerate()
+        {
+            txt(ui, pos2(x, y + 110. + i as f32 * 23.), line, 14., MUTED);
+        }
+        bold(
+            ui,
+            pos2(x, y + 234.),
+            tr!("Actions in GitLuneo", "Actions dans GitLuneo"),
+            19.,
+            TEXT,
+        );
         txt(
             ui,
-            pos2(x, y + 58.),
+            pos2(x, y + 266.),
             tr!(
-                "GitLuneo connects directly to GitHub. No GitLuneo server is involved.",
-                "GitLuneo communique directement avec GitHub, sans serveur intermédiaire."
+                "These limits apply only in GitLuneo. GitHub permissions stay the same.",
+                "Ce choix limite GitLuneo uniquement. Tes droits GitHub restent identiques."
+            ),
+            14.,
+            GOLD,
+        );
+        if signed_in {
+            let width = (w - 12.) / 2.;
+            for (i, title, detail) in [
+                (
+                    0,
+                    tr!("Read only", "Lecture seule"),
+                    tr!(
+                        "Browse and clone repositories",
+                        "Consulter et cloner les dépôts"
+                    ),
+                ),
+                (
+                    1,
+                    tr!("Read and write", "Lecture et écriture"),
+                    tr!(
+                        "Also push, merge and delete branches",
+                        "Aussi pousser, fusionner et supprimer"
+                    ),
+                ),
+            ] {
+                let b = rect(x + i as f32 * (width + 12.), y + 296., width, 80.);
+                let selected = self.write == (i == 1);
+                let r = hit(ui, b, ("mode", i)).on_hover_cursor(CursorIcon::PointingHand);
+                fill(
+                    ui,
+                    b,
+                    12.,
+                    if selected {
+                        TINT
+                    } else if r.hovered() {
+                        RAISED
+                    } else {
+                        PANEL
+                    },
+                );
+                bold(
+                    ui,
+                    b.min + vec2(16., 24.),
+                    title,
+                    16.,
+                    if selected { ACCENT } else { TEXT },
+                );
+                if selected {
+                    icon(ui, b.right_top() + vec2(-20., 24.), ic::CHECK, 18., ACCENT);
+                }
+                txt(ui, b.min + vec2(16., 53.), detail, 13., MUTED);
+                if r.clicked() {
+                    self.write = i == 1;
+                }
+            }
+        } else {
+            txt(
+                ui,
+                pos2(x, y + 313.),
+                tr!(
+                    "New sign-ins start in read-only mode. Enable remote writes later in Settings.",
+                    "Lecture seule à la connexion. Active l’écriture dans les réglages si besoin."
+                ),
+                14.,
+                TEXT,
+            );
+        }
+        txt(
+            ui,
+            pos2(x, y + 410.),
+            tr!(
+                "Revoking Git Credential Manager on GitHub can affect other Git tools.",
+                "Révoquer Git Credential Manager sur GitHub peut affecter tes autres outils Git."
             ),
             14.,
             MUTED,
         );
-        txt(
-            ui,
-            pos2(x, y + 81.),
-            tr!(
-                "Windows stores your token. The local cache stores names and branches unencrypted.",
-                "Jeton dans le coffre Windows. Noms et branches dans un cache local non chiffré."
-            ),
-            13.5,
-            MUTED,
-        );
-        for (i, title, detail, sub) in [
-            (
-                0,
-                tr!("Read only", "Lecture seule"),
-                tr!(
-                    "Repositories, history, PRs and Actions",
-                    "Dépôts, historique, PR et Actions"
-                ),
-                tr!("No changes on GitHub", "Aucune écriture sur GitHub"),
-            ),
-            (
-                1,
-                tr!("Read and write", "Lecture et écriture"),
-                tr!(
-                    "Also allows pushes and merges",
-                    "Ajoute les push et les fusions"
-                ),
-                tr!(
-                    "Allows remote branch deletion",
-                    "Permet de supprimer des branches"
-                ),
-            ),
-        ] {
-            let write = i == 1;
-            let r = rect(x + i as f32 * (w / 2. + 6.), y + 108., w / 2. - 6., 102.);
-            let action = hit(ui, r, ("access", i));
-            if action.clicked() {
-                self.choose_mode(write);
-            }
-            let active = self.write == write;
-            let col = if write { GOLD } else { ACCENT };
-            panel(
-                ui,
-                r,
-                12.,
-                if active {
-                    tint(col, BG, 0.10)
-                } else if action.hovered() {
-                    RAISED
-                } else {
-                    PANEL
-                },
-            );
-            if active {
-                ui.painter()
-                    .rect_stroke(r, 12., Stroke::new(1.3_f32, col), StrokeKind::Inside);
-                icon(ui, r.right_top() + vec2(-24., 25.), ic::CHECK, 18., col);
-            }
-            bold(
-                ui,
-                r.left_top() + vec2(17., 25.),
-                title,
-                16.,
-                if active { col } else { TEXT },
-            );
-            txt(ui, r.left_top() + vec2(17., 54.), detail, 13.5, MUTED);
-            txt(ui, r.left_top() + vec2(17., 76.), sub, 13.5, MUTED);
-        }
-        bold(
-            ui,
-            pos2(x, y + 239.),
-            tr!(
-                "1   Choose your repositories on GitHub",
-                "1   Choisis tes dépôts sur GitHub"
-            ),
-            16.,
-            TEXT,
-        );
-        txt(
-            ui,
-            pos2(x, y + 264.),
-            tr!(
-                "Choose “Only select repositories”. The form suggests 90 days for one owner.",
-                "Choisis « Only select repositories ». Durée proposée de 90 jours pour un propriétaire."
-            ),
-            13.,
-            MUTED,
-        );
-        txt(
-            ui,
-            pos2(x, y + 285.),
-            tr!(
-                "Review the permissions, then click “Generate token”.",
-                "Vérifie les droits préremplis puis clique sur « Generate token »."
-            ),
-            13.5,
-            MUTED,
-        );
         if button(
             ui,
-            rect(x, y + 305., w, 39.),
-            "create-token",
-            if self.write {
-                tr!(
-                    "Create a read/write token on GitHub",
-                    "Créer un jeton avec écriture sur GitHub"
-                )
-            } else {
-                tr!(
-                    "Create a read-only token on GitHub",
-                    "Créer un jeton en lecture seule sur GitHub"
-                )
-            },
+            rect(x, y + 444., w, 36.),
+            "old-auth",
+            tr!(
+                "Manage old GitLuneo tokens on GitHub",
+                "Gérer les anciens jetons GitLuneo sur GitHub"
+            ),
             ic::ARROW_SQUARE_OUT,
             false,
-        ) {
-            self.open(&auth::create_url(self.write));
-        }
-        bold(
-            ui,
-            pos2(x, y + 374.),
-            tr!(
-                "2   Copy your token and paste it here",
-                "2   Copie ton jeton et colle-le ici"
-            ),
-            16.,
-            TEXT,
-        );
-        txt(
-            ui,
-            pos2(x, y + 398.),
-            tr!(
-                "Never share your token. The permissions you approve on GitHub determine its access.",
-                "Ne le partage jamais. Les droits réels du jeton sont ceux que tu valides sur GitHub."
-            ),
-            13.5,
-            MUTED,
-        );
-        if let Some(value) = ui.input(|input| {
-            input.events.iter().find_map(|e| {
-                if let egui::Event::Paste(v) = e {
-                    Some(v.clone())
-                } else {
-                    None
-                }
-            })
-        }) {
-            self.accept_paste(&value);
-        }
-        let ready = self.grant.is_some();
-        let paste = rect(x, y + 419., if ready { w * 0.47 } else { w }, 42.);
-        if button(
-            ui,
-            paste,
-            "paste-token",
-            if ready {
-                tr!("Replace hidden token", "Remplacer le jeton masqué")
-            } else {
-                tr!(
-                    "Paste my token   (Ctrl + V)",
-                    "Coller mon jeton   (Ctrl + V)"
-                )
-            },
-            ic::KEY,
-            false,
-        ) {
-            ui.ctx().send_viewport_cmd(ViewportCommand::RequestPaste);
-        }
-        if ready
-            && button(
-                ui,
-                rect(
-                    paste.right() + 10.,
-                    paste.top(),
-                    area.right() - paste.right() - 10.,
-                    42.,
-                ),
-                "use-token",
-                if self.write {
-                    tr!("Allow write access", "Autoriser l’écriture")
-                } else {
-                    tr!(
-                        "Sign in with read-only access",
-                        "Se connecter en lecture seule"
-                    )
-                },
-                ic::GITHUB_LOGO,
-                true,
-            )
+        ) && open::that_detached("https://github.com/settings/personal-access-tokens").is_err()
         {
-            return self.grant.take();
+            self.problem = tr!("Could not open GitHub.", "Impossible d’ouvrir GitHub.").into();
         }
         if !self.problem.is_empty() {
-            clip(ui, pos2(x, y + 483.), w, &self.problem, 13.5, GOLD, false);
-        } else {
-            center(
-                ui,
-                pos2(mid, y + 483.),
-                if ready {
-                    tr!(
-                        "Token hidden. Remember to clear your clipboard.",
-                        "Jeton masqué. Pense à vider ton presse-papiers."
-                    )
-                } else if connected {
-                    tr!(
-                        "This choice applies to the new token. The previous token stays valid on GitHub.",
-                        "Ce choix s’applique au nouveau jeton. L’ancien reste valide sur GitHub."
-                    )
-                } else {
-                    tr!(
-                        "You can change your access later in Settings.",
-                        "Tu peux changer d’avis plus tard dans les réglages."
-                    )
-                },
-                13.,
-                MUTED,
-            );
+            clip(ui, pos2(x, y + 498.), w, &self.problem, 13., GOLD, false);
         }
         if button(
             ui,
-            rect(x, y + 511., 121., 35.),
-            "privacy-back",
+            rect(x, y + 522., 150., 36.),
+            "return",
             tr!("Back", "Retour"),
             ic::ARROW_LEFT,
             false,
         ) || ui.input(|i| i.key_pressed(Key::Escape))
         {
             self.privacy = false;
-            self.grant = None;
-            self.write = false;
-            self.problem.clear();
         }
-        if button(
-            ui,
-            rect(
-                if self.legacy { x + 132. } else { x + w - 175. },
-                y + 511.,
-                175.,
-                35.,
-            ),
-            "open-tokens",
-            tr!("Manage tokens", "Gérer mes jetons"),
-            ic::ARROW_SQUARE_OUT,
-            false,
-        ) {
-            self.open(auth::TOKENS);
-        }
-        if self.legacy
+        signed_in
             && button(
                 ui,
-                rect(x + 318., y + 511., w - 318., 35.),
-                "legacy",
-                tr!(
-                    "Revoke previous OAuth access",
-                    "Révoquer l’ancien accès OAuth"
-                ),
-                ic::ARROW_SQUARE_OUT,
-                false,
+                rect(area.right() - 216., y + 522., 216., 36.),
+                "apply",
+                tr!("Save access settings", "Enregistrer les droits"),
+                ic::CHECK,
+                true,
             )
-        {
-            self.open(auth::LEGACY);
-        }
-        if self.legacy {
-            center(
-                ui,
-                pos2(mid, y + 570.),
-                tr!(
-                    "GitLuneo no longer uses the 0.4.1 login. Revoke its access on GitHub too.",
-                    "L’accès 0.4.1 est désactivé ici. Révoque aussi GitLuneo sur GitHub."
-                ),
-                13.5,
-                GOLD,
-            );
-        }
-        None
     }
-
     pub fn load(work: &Workers) -> Self {
         Self {
             loading: !cfg!(test) && work.tx.send(Request::Accounts).is_ok(),
             ..Default::default()
         }
     }
-    pub fn listed(&mut self, data: Result<Vec<String>, String>) {
+    pub fn listed(&mut self, data: Result<Vec<String>, String>, available: bool) {
+        self.missing_git = !available;
         self.loading = false;
         match data {
             Ok(accounts) => {
@@ -390,17 +231,17 @@ impl App {
     pub(super) fn manage_accounts(&mut self) {
         if self.can_change_account() {
             let mut picker = Picker::load(&self.work);
-            picker.legacy = !self.prefs.fine_grained && !self.snap.login.is_empty();
+            picker.write = self.write_enabled;
+            picker.legacy = !self.prefs.gcm && !self.snap.login.is_empty();
             self.accounts = Some(picker);
         }
     }
 
     pub(super) fn privacy(&mut self, revoke: bool) {
         if self.can_change_account() {
-            let mut picker = Picker::privacy(
-                &self.work,
-                !self.prefs.fine_grained && !self.snap.login.is_empty(),
-            );
+            let mut picker =
+                Picker::privacy(&self.work, !self.prefs.gcm && !self.snap.login.is_empty());
+            picker.write = self.write_enabled;
             picker.revoke = revoke;
             picker.from_settings = true;
             self.accounts = Some(picker);
@@ -472,7 +313,7 @@ impl App {
             self.scan_counts = (0, 0);
             self.scan(); // unwatch previous directories
         }
-        self.prefs.fine_grained = false;
+        self.prefs.gcm = false;
         self.prefs.offline = true;
         self.prefs.onboarded = !reset;
         self.rebuild();
@@ -494,6 +335,7 @@ impl App {
         let state = self.accounts.as_mut().unwrap();
         let mut choose = None;
         let mut submitted = None;
+        let mut save_access = false;
         let mut picked = None;
         let mut revoke = false;
         let was_privacy = state.privacy;
@@ -545,13 +387,13 @@ impl App {
                         pos2(mid, y + 278.),
                         if state.legacy {
                             tr!(
-                                "On GitHub, click “Revoke” for GitLuneo.",
-                                "Sur GitHub, confirme « Revoke » pour GitLuneo."
+                                "Remove your old GitLuneo token on GitHub.",
+                                "Supprime ton ancien jeton GitLuneo sur GitHub."
                             )
                         } else {
                             tr!(
-                                "On GitHub, click “Delete” next to your GitLuneo token.",
-                                "Sur GitHub, supprime le jeton GitLuneo avec « Delete »."
+                                "On GitHub, revoke Git Credential Manager.",
+                                "Sur GitHub, révoque Git Credential Manager."
                             )
                         },
                         15.,
@@ -561,8 +403,8 @@ impl App {
                         ui,
                         pos2(mid, y + 304.),
                         tr!(
-                            "You must complete this last step on GitHub.",
-                            "Cette dernière étape est indispensable."
+                            "Revoking shared access may affect other Git tools.",
+                            "La révocation peut affecter tes autres outils Git."
                         ),
                         14.,
                         GOLD,
@@ -592,8 +434,11 @@ impl App {
                         rect(0., 0., 1., 1.),
                         C::WHITE,
                     );
-                    submitted =
-                        state.consent(ui, rect(bounds.center().x - 290., y, 580., 580.), connected);
+                    save_access = state.show_privacy(
+                        ui,
+                        rect(bounds.center().x - 290., y, 580., 580.),
+                        connected && self.prefs.gcm,
+                    );
                     return;
                 }
                 let logo = rect(x + 146., y, 40., 40.);
@@ -666,7 +511,14 @@ impl App {
                     26.,
                     TEXT,
                 );
-                let info = if first {
+                let info = if state.missing_git {
+                    tr!("Git is missing. Download Setup, then close GitLuneo and run it.", "Git incomplet. Télécharge l’installeur, ferme GitLuneo et lance-le.")
+                } else if state.legacy {
+                    tr!(
+                        "Sign in with the same account to keep your favorites.",
+                        "Reconnecte le même compte pour garder tes favoris."
+                    )
+                } else if first {
                     tr!(
                         "See your GitHub repositories and local projects in one place.",
                         "Rassemble tes dépôts GitHub et tes projets locaux."
@@ -689,18 +541,37 @@ impl App {
                     font(14., false),
                     MUTED,
                 );
-                if choose.is_some() || state.connecting.is_some() {
+                if state.connecting.is_some() {
                     ui.put(
                         rect(x + 217., y + 302., 26., 26.),
                         Spinner::new().size(22.).color(ACCENT),
                     );
                     center(
                         ui,
-                        pos2(x + 230., y + 362.),
-                        tr!("Syncing repositories…", "Synchronisation des dépôts…"),
+                        pos2(x + 230., y + 358.),
+                        if state.flow.is_some() {
+                            tr!(
+                                "Complete sign-in with Git Credential Manager…",
+                                "Termine la connexion avec Git Credential Manager…"
+                            )
+                        } else {
+                            tr!("Syncing repositories…", "Synchronisation des dépôts…")
+                        },
                         15.,
                         TEXT,
                     );
+                    if let Some(flow) = &state.flow
+                        && (button(
+                            ui,
+                            rect(x + 150., y + 401., 160., 36.),
+                            "cancel-login",
+                            tr!("Cancel", "Annuler"),
+                            "",
+                            false,
+                        ) || ui.input(|i| i.key_pressed(Key::Escape)))
+                    {
+                        flow.cancel();
+                    }
                     return;
                 }
                 let start = y + 274.;
@@ -710,8 +581,8 @@ impl App {
                         ui,
                         pos2(x, cursor),
                         tr!(
-                            "GitHub accounts on this PC",
-                            "Comptes GitHub disponibles sur ce PC"
+                            "GitLuneo sessions on this PC",
+                            "Sessions GitLuneo sur ce PC"
                         ),
                         13.,
                         DIM,
@@ -775,13 +646,12 @@ impl App {
                         MUTED,
                     );
                 }
-                let label = if state.accounts.is_empty() {
-                    tr!("Sign in to GitHub", "Se connecter à GitHub")
+                let label = if state.missing_git {
+                    tr!("Download GitLuneo Setup", "Télécharger l’installeur GitLuneo")
+                } else if state.accounts.is_empty() {
+                    tr!("Sign in with Git", "Se connecter avec Git")
                 } else {
-                    tr!(
-                        "Add an account or change permissions",
-                        "Ajouter un compte ou modifier les droits"
-                    )
+                    tr!("Sign in with another account", "Connecter un autre compte")
                 };
                 if !state.loading
                     && button(
@@ -793,72 +663,115 @@ impl App {
                         true,
                     )
                 {
-                    state.problem.clear();
-                    state.privacy = true;
-                    ctx.request_repaint();
+                    if state.missing_git {
+                        if open::that_detached("https://github.com/ozekri/GitLuneo/releases/latest/download/GitLuneo-Setup-x64.exe").is_err(){
+                            state.problem=tr!("Could not open GitHub Releases.", "Impossible d’ouvrir GitHub Releases.").into();
+                        }
+                    } else { submitted = Some(auth::Method::Browser); }
                 }
                 cursor += 50.;
-                local = button(
-                    ui,
-                    rect(x, cursor, 460., 39.),
-                    "local",
-                    if connected {
-                        tr!("Sign out of GitLuneo", "Déconnecter GitLuneo")
-                    } else {
-                        tr!("Continue locally", "Continuer en local")
-                    },
-                    if connected {
-                        ic::SIGN_OUT
-                    } else {
-                        ic::FOLDER_OPEN
-                    },
-                    false,
-                );
-                cursor += 52.;
-                if !first {
+                if !state.loading && button(
+                    ui,rect(x, cursor, 460., 36.),"device",
+                    if state.missing_git {tr!("Check again after setup","Vérifier après installation")}
+                    else {tr!("Use a device code instead", "Utiliser un code de connexion")},
+                    if state.missing_git {ic::ARROW_CLOCKWISE}else{ic::KEY},false,
+                ) {
+                    if state.missing_git {
+                        state.loading=self.work.tx.send(Request::Accounts).is_ok();
+                        state.problem.clear();
+                    } else { submitted = Some(auth::Method::Device); }
+                }
+                cursor += 44.;
+                if state.legacy && connected {
                     back = button(
                         ui,
-                        rect(x + 160., cursor, 140., 30.),
+                        rect(x, cursor, 460., 36.),
+                        "keep-offline",
+                        tr!("Keep browsing offline", "Continuer hors ligne"),
+                        ic::FOLDER_OPEN,
+                        false,
+                    );
+                } else {
+                    local = button(
+                        ui,
+                        rect(x, cursor, 460., 36.),
+                        "local",
+                        if connected {
+                            tr!("Sign out of GitLuneo", "Déconnecter GitLuneo")
+                        } else {
+                            tr!("Continue locally", "Continuer en local")
+                        },
+                        if connected {
+                            ic::SIGN_OUT
+                        } else {
+                            ic::FOLDER_OPEN
+                        },
+                        false,
+                    );
+                }
+                cursor += 43.;
+                if button(
+                    ui,
+                    rect(
+                        x,
+                        cursor,
+                        if !first && !state.legacy { 290. } else { 460. },
+                        30.,
+                    ),
+                    "privacy",
+                    tr!("Privacy and access", "Confidentialité et accès"),
+                    ic::LOCK_SIMPLE,
+                    false,
+                ) {
+                    state.privacy = true;
+                    state.problem.clear();
+                }
+                if !first && !state.legacy {
+                    back = button(
+                        ui,
+                        rect(x + 300., cursor, 160., 30.),
                         "cancel-account",
                         tr!("Back", "Retour"),
                         ic::ARROW_LEFT,
                         false,
                     );
-                    cursor += 42.;
                 }
+                cursor += 50.;
+                center(
+                    ui,
+                    pos2(x + 230., cursor),
+                    tr!(
+                        "Git Credential Manager may request write access on GitHub.",
+                        "Git Credential Manager peut demander l’écriture sur GitHub."
+                    ),
+                    13.,
+                    MUTED,
+                );
                 if !state.problem.is_empty() {
-                    clip(ui, pos2(x, cursor), 460., &state.problem, 13., GOLD, false);
-                    let msg = rect(x, cursor - 12., 460., 24.);
-                    ui.interact(msg, ui.id().with("account-error"), Sense::hover())
-                        .on_hover_text(&state.problem);
-                    cursor += 25.;
-                    if button(
+                    clip(
                         ui,
-                        rect(x + 151., cursor - 8., 158., 31.),
-                        "refresh",
-                        tr!("Try again", "Réessayer"),
-                        ic::ARROW_CLOCKWISE,
+                        pos2(x, cursor + 24.),
+                        460.,
+                        &state.problem,
+                        13.,
+                        GOLD,
                         false,
-                    ) {
-                        *state = Picker::load(&self.work);
-                    }
+                    );
+                    ui.interact(
+                        rect(x, cursor + 10., 460., 26.),
+                        ui.id().with("account-error"),
+                        Sense::hover(),
+                    )
+                    .on_hover_text(&state.problem);
                 } else {
-                    let info = if connected {
+                    center(
+                        ui,
+                        pos2(x + 230., cursor + 22.),
                         tr!(
-                            "Local folders and Git accounts stay on this PC.",
-                            "Les dossiers locaux et les comptes de Git restent sur ce PC."
-                        )
-                    } else {
-                        tr!(
-                            "Read only by default. You choose which repositories to share.",
-                            "Lecture seule par défaut. Tu choisis les dépôts accessibles."
-                        )
-                    };
-                    ui.painter().text(
-                        pos2(x + 230., cursor + 6.),
-                        Align2::CENTER_CENTER,
-                        info,
-                        font(12.5, false),
+                            "New sign-ins start in read-only mode in GitLuneo.",
+                            "Toute nouvelle connexion démarre en lecture seule dans GitLuneo."
+                        ),
+                        13.,
                         DIM,
                     );
                 }
@@ -868,8 +781,20 @@ impl App {
             self.set_language(ctx, lang);
             return;
         }
-        if let Some(grant) = submitted {
-            if self.work.tx.send(Request::Connect(grant)).is_ok() {
+        if save_access {
+            if self.write_enabled != state.write {
+                self.write_enabled = false;
+                self.busy = self
+                    .work
+                    .tx
+                    .send(Request::SetWrite(self.prefs.account.clone(), state.write))
+                    .is_ok();
+            }
+            self.accounts = None;
+        } else if let Some(method) = submitted {
+            let flow = auth::SignIn::new(method);
+            if self.work.tx.send(Request::Connect(flow.clone())).is_ok() {
+                state.flow = Some(flow);
                 state.connecting = Some(String::new());
                 self.busy = true;
                 state.problem.clear();
@@ -882,9 +807,9 @@ impl App {
             }
         } else if revoke {
             let url = if state.legacy {
-                auth::LEGACY
+                "https://github.com/settings/personal-access-tokens"
             } else {
-                auth::TOKENS
+                auth::REVOKE
             };
             self.local_mode(false);
             self.page = Page::Settings;
@@ -932,16 +857,62 @@ impl App {
 mod tests {
     use super::*;
     #[test]
-    fn replacing_mode_never_reuses_pasted_token() {
-        let mut picker = Picker::default();
-        assert!(!picker.write);
-        picker.accept_paste(&format!("github_pat_{}", "x".repeat(55)));
-        assert!(picker.grant.is_some());
-        picker.choose_mode(true);
-        assert!(picker.grant.is_none());
-        picker.accept_paste("classic");
-        assert!(picker.grant.is_none());
-        assert!(!picker.problem.is_empty());
+    fn failed_permission_change_keeps_local_workspace_paused() {
+        let ctx = Context::default();
+        let mut a = signed_in(&ctx);
+        a.prefs.gcm = true;
+        a.write_enabled = true;
+        a.work.port.send(Event::AccessChanged(Err("vault".into())));
+        a.tick(&ctx);
+        assert!(a.prefs.offline && !a.prefs.gcm && !a.write_enabled);
+        assert!(a.prefs.stars.contains("alice/private"));
+        assert_eq!(a.snap.login, "alice");
+    }
+
+    #[test]
+    fn gcm_cancellation_keeps_choice_and_success_leaves_the_picker() {
+        let ctx = Context::default();
+        let mut a = signed_in(&ctx);
+        a.prefs.offline = true;
+        a.accounts = Some(Picker::migration(&a.work));
+        for fail in [true, false] {
+            let p = a.accounts.as_mut().unwrap();
+            p.listed(Ok(vec![]), false);
+            assert!(p.missing_git);
+            p.listed(Ok(vec![]), true);
+            assert!(!p.missing_git);
+            p.flow = Some(auth::SignIn::new(auth::Method::Browser));
+            p.connecting = Some(String::new());
+            a.busy = true;
+            a.work.port.send(Event::Sync(if fail {
+                Err("Cancelled".into())
+            } else {
+                Ok(("alice".into(), a.snap.remotes.clone(), false))
+            }));
+            a.tick(&ctx);
+            assert!(!a.busy && !a.write_enabled);
+            if fail {
+                let p = a.accounts.as_ref().unwrap();
+                assert!(p.flow.is_none() && p.connecting.is_none());
+                assert_eq!(p.problem, "Cancelled");
+                assert!(a.prefs.offline);
+            }
+        }
+        assert!(a.prefs.gcm && !a.prefs.offline && a.accounts.is_none());
+        assert_eq!(a.page, Page::Home);
+        assert!(a.prefs.stars.contains("alice/private"));
+    }
+
+    #[test]
+    fn pat_profile_is_never_treated_as_a_git_login() {
+        let mut prefs: Settings =
+            serde_json::from_str(r#"{"fine_grained":true,"onboarded":true}"#).unwrap();
+        let snap = Snapshot {
+            login: "demo".into(),
+            ..Default::default()
+        };
+        assert!(prepare_session(&mut prefs, &snap));
+        assert!(prefs.offline && !prefs.gcm);
     }
     #[test]
     fn old_account_requires_consent_before_any_background_fetch() {
@@ -953,7 +924,7 @@ mod tests {
         assert!(prepare_session(&mut prefs, &snapshot));
         assert!(prefs.offline && prefs.onboarded);
         assert_eq!(prefs.account, "demo");
-        prefs.fine_grained = true;
+        prefs.gcm = true;
         prefs.offline = false;
         assert!(!prepare_session(&mut prefs, &snapshot));
         assert!(!prefs.offline);
@@ -978,7 +949,7 @@ mod tests {
                 write,
             ))));
             a.tick(&ctx);
-            assert!(a.accounts.is_none() && a.prefs.fine_grained);
+            assert!(a.accounts.is_none() && a.prefs.gcm);
             assert_eq!(a.write_enabled, write);
             assert!(a.prefs.stars.contains("alice/private"));
             assert_eq!(a.prefs.roots.len(), 1);

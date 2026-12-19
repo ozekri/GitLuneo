@@ -53,9 +53,9 @@ if ($Online) {
 
 # Stub every side effect. Exercise the real decision, hashing and cleanup logic.
 & {
-    $state = @{present=$true; downloads=0; launches=0; valid=$false; signed=$false}
-    function Find-GitCommand {
-        if ($state.present) { return 'Get-FixtureVersion' }
+    $state = @{present=$true; manager=$true; downloads=0; launches=0; valid=$false; signed=$false}
+    function Find-GitCommand([switch]$WithManager) {
+        if ($state.present -and (!$WithManager -or $state.manager)) { return 'Get-FixtureVersion' }
     }
     function Get-FixtureVersion { $global:LASTEXITCODE=0; return 'git version 2.56.1.windows.2' }
     function Get-OfficialGitPackage([string]$Destination) {
@@ -72,10 +72,16 @@ if ($Online) {
         if (!$state.signed -or !$state.valid -or $file -ne $state.file) {throw 'Bad installation request'}
         $state.launches++
         $state.present=$true
+        $state.manager=$true
     }
     Install-GitDependency
     if($state.downloads -ne 0){throw 'Existing Git was not left alone'}
+    $state.manager=$false
+    if ((Get-GitState) -ne 11) {throw 'Expected repair prompt for missing manager'}
+    Assert-Rejected {Install-GitDependency}
+    if ($state.downloads) {throw 'Existing Git was modified without confirmation'}
     $state.present=$false
+    if ((Get-GitState) -ne 10) {throw 'Expected automatic installation'}
     Assert-Rejected {Install-GitDependency}
     $state.valid=$true
     Assert-Rejected {Install-GitDependency}
@@ -86,5 +92,8 @@ if ($Online) {
     if ($state.downloads -ne 3 -or $state.launches -ne 1 -or (Test-Path -LiteralPath $state.file)) {
         throw 'Incorrect bootstrap behavior'
     }
+    $state.manager=$false
+    Install-GitDependency -AllowRepair
+    if (!$state.manager -or $state.launches -ne 2) {throw 'Confirmed repair failed'}
 }
 Write-Output 'Git detection, selection, integrity, signature gate, install decision and cleanup passed.'

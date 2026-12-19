@@ -8,8 +8,8 @@ GitLuneo réunit les dépôts de ton compte GitHub et les copies présentes sur 
 
 ## Prise en main
 
-1. Installe GitLuneo ou extrais le ZIP complet. La connexion à GitHub fonctionne sans Git. Si Git manque, l’installeur propose de le télécharger pour les opérations locales. Décoche cette option si tu veux seulement consulter tes dépôts.
-2. Lance **GitLuneo.exe**, sélectionne **Français** en haut à droite, puis choisis **Se connecter à GitHub** ou **Continuer en local**. En lecture seule, clique sur **Créer un jeton en lecture seule sur GitHub**. Choisis le propriétaire et les dépôts sur GitHub, vérifie les permissions et clique sur **Generate token**. Colle le jeton uniquement dans GitLuneo, confirme puis vide le presse-papiers. Ne le partage jamais.
+1. Lance l’installeur de GitLuneo. S’il manque Git, l’installeur télécharge et vérifie la dernière version officielle de Git pour Windows avec Git Credential Manager. Si Git est présent sans son gestionnaire de connexion, l’installeur demande ton accord pour compléter l’installation.
+2. Choisis **Français** sur l’accueil, puis **Se connecter avec Git**. Valide la connexion dans ton navigateur. Si le navigateur ne revient pas à GitLuneo, clique sur **Annuler**, puis sur **Utiliser un code de connexion**. Saisis uniquement le code affiché par Git Credential Manager pour ta propre demande. Tu peux aussi **Continuer en local** sans compte.
 3. Choisis **Ajouter un dossier** ou dépose un dossier de projets sur la fenêtre. Pour plusieurs copies d’un même dépôt, le bouton **Copie** permet de choisir le dossier actif.
 4. Pour explorer le dépôt entier, ouvre **Graphe** et choisis le dépôt. Pour suivre une seule branche, ouvre **Mes dépôts**, puis clique sur le nom de la branche.
 
@@ -108,22 +108,17 @@ Les transitions du graphe suivent les commits visibles quand les colonnes change
 
 ## Comptes et confidentialité
 
-**Depuis la 0.4.1** — La synchronisation est suspendue jusqu’à la création du nouveau jeton. Clique sur **Révoquer l’ancien accès OAuth**, ou ouvre [les applications autorisées](https://github.com/settings/applications) et révoque GitLuneo dans **Authorized OAuth Apps**. Cette étape reste nécessaire pour supprimer les droits accordés à l’ancienne version. Reconnecte le même compte pour retrouver tes favoris.
+**Après la mise à jour**, reconnecte le même compte pour garder tes favoris. La synchronisation reste en pause jusqu’à ta connexion. La mise à jour intégrée et le ZIP n’installent pas Git. Si nécessaire, clique sur **Télécharger l’installeur GitLuneo**, ferme GitLuneo et lance l’installeur.
 
-**Réglages → Confidentialité et accès** ouvre le formulaire de création d’un [jeton personnel à permissions fines](https://docs.github.com/fr/authentication/keeping-your-account-and-data-secure/managing-your-personal-access-tokens). Choisis **Only select repositories** pour limiter les dépôts privés. Le jeton garde accès en lecture aux données publiques. Il couvre un seul propriétaire à la fois, ton compte ou une organisation. Celle-ci peut exiger une approbation. GitLuneo enregistre un jeton par identifiant GitHub sur ce profil Windows.
+Git Credential Manager demande une autorisation GitHub qui peut inclure la lecture et l’écriture sur les dépôts publics et privés, les workflows et les gists. Vérifie les droits sur GitHub. Si tu les trouves trop larges, tu peux rester en local.
 
-| Permission GitHub | Lecture seule par défaut | Lecture et écriture |
-| --- | --- | --- |
-| Contents | Lecture | Lecture et écriture |
-| Pull requests, Actions, Metadata | Lecture | Lecture |
+**La lecture seule s’applique dans GitLuneo.** Une nouvelle connexion bloque les modifications distantes. Pour autoriser les push, les fusions et les suppressions de branches distantes, ouvre **Réglages → Confidentialité et accès → Lecture et écriture → Enregistrer les droits**. Repasser en lecture seule laisse les permissions GitHub inchangées.
 
-GitHub propose une expiration à 90 jours avec le formulaire de GitLuneo. Change le nom si tu as déjà un jeton du même nom. Tu peux te reconnecter après expiration. Vérifie les permissions sur GitHub avant de créer le jeton. GitLuneo ne peut pas déduire tous les droits accordés à partir du texte collé.
+Pour déconnecter seulement GitLuneo, utilise **Réglages → Compte GitHub → Déconnecter GitLuneo**. Le changement de compte remplace les données GitHub et efface les favoris. Tes dossiers locaux restent suivis. **Effacer mes données** supprime aussi les sessions GitLuneo de ce profil et réinitialise les dossiers suivis et les préférences, sauf la langue.
 
-**Passer en lecture seule** bloque les modifications distantes dans GitLuneo. Cela ne modifie pas les droits du jeton sur GitHub. Pour réduire ces droits aussi, remplace le jeton par un jeton de lecture puis supprime l’ancien sur GitHub. Les opérations purement locales restent possibles.
+**Réglages → Révoquer l’accès** te déconnecte et ouvre [les applications autorisées](https://github.com/settings/applications). Termine la révocation de Git Credential Manager sur GitHub. Cela peut aussi affecter d’autres outils Git.
 
-**Réglages → Révoquer l’accès** te déconnecte après confirmation et ouvre [les jetons GitHub](https://github.com/settings/personal-access-tokens). Clique sur **Delete** pour chaque jeton GitLuneo à révoquer. La suppression sur GitHub est indispensable, y compris si le navigateur ne s’ouvre pas.
-
-**Réglages → Compte GitHub** permet de se reconnecter, de changer de compte ou de déconnecter GitLuneo. Les jetons GitLuneo sont protégés par le gestionnaire d’identifiants Windows. Le changement de compte remplace les données GitHub et efface les favoris. Les dossiers locaux restent suivis. **Effacer mes données** supprime aussi les sessions GitLuneo de ce profil et réinitialise les dossiers suivis et les préférences, sans supprimer les projets ni les identifiants gérés par Git.
+Les anciens jetons ne sont plus utilisés. Supprime les [anciens jetons GitLuneo](https://github.com/settings/personal-access-tokens) des versions 0.4.2 et 0.4.3 et révoque l’application OAuth GitLuneo de la 0.4.1 si tu l’avais autorisée. Ces autorisations restent valides sur GitHub jusqu’à expiration ou révocation.
 
 ## Actualisation et confidentialité
 

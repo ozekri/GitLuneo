@@ -105,7 +105,7 @@ fn prepare_session(prefs: &mut Settings, snap: &Snapshot) -> bool {
         return false;
     }
     prefs.onboarded = true;
-    if !prefs.fine_grained {
+    if !prefs.gcm {
         prefs.offline = true;
         return true;
     }
@@ -159,7 +159,7 @@ impl App {
         let migrate = prepare_session(&mut prefs, &snap);
         let work = Workers::start(ctx);
         let accounts = if migrate {
-            Some(account::Picker::privacy(&work, true))
+            Some(account::Picker::migration(&work))
         } else {
             (!prefs.onboarded).then(|| account::Picker::load(&work))
         };
@@ -309,33 +309,43 @@ impl App {
         let mut changed = false;
         while let Ok(event) = self.work.rx.try_recv() {
             match event {
-                Event::Restricted(result) => {
+                Event::AccessChanged(result) => {
                     self.busy = false;
                     self.write_enabled = false;
-                    if result.is_ok() {
-                        self.note(tr!("Read only in GitLuneo. Revoke the write token on GitHub too.", "Lecture seule dans GitLuneo. Révoque aussi le jeton d’écriture sur GitHub.").into());
+                    if let Ok(enabled) = result {
+                        self.write_enabled = enabled;
+                        self.note(if enabled {
+                            tr!("Remote writes enabled in GitLuneo.", "Écriture distante activée dans GitLuneo.")
+                        } else {
+                            tr!("GitLuneo is now read only. GitHub permissions are unchanged.", "GitLuneo est en lecture seule. Les droits GitHub restent inchangés.")
+                        }.into());
                     } else {
-                        self.local_mode(false);
+                        // Keep the user's snapshot and favorites if the Windows vault fails.
+                        self.prefs.offline = true;
+                        self.prefs.gcm = false;
+                        self.stop_history();
+                        let _ = self.work.tx.send(Request::Reset);
+                        self.save();
                         self.warning = tr!(
-                            "Could not change access. Revoke the token on GitHub.",
-                            "Échec du changement. Révoque le jeton sur GitHub."
+                            "Could not save your access preference. Sign in again.",
+                            "Enregistrement impossible. Reconnecte-toi."
                         )
                         .into();
                     }
                 }
-                Event::Accounts(result) => {
+                Event::Accounts(result, available) => {
                     if let Some(picker) = &mut self.accounts {
-                        picker.listed(result);
+                        picker.listed(result, available);
                     }
                 }
                 Event::Sync(result) => {
                     self.busy = false;
                     self.next_focus = now + Duration::from_secs(30);
                     self.due = now + Duration::from_secs(if result.is_ok() { 120 } else { 300 });
-                    let chosen = self
-                        .accounts
-                        .as_mut()
-                        .and_then(|picker| picker.connecting.take());
+                    let chosen = self.accounts.as_mut().and_then(|picker| {
+                        picker.flow = None;
+                        picker.connecting.take()
+                    });
                     if self.prefs.offline && chosen.is_none() {
                         continue;
                     }
@@ -362,7 +372,7 @@ impl App {
                                 self.page = Page::Home;
                             }
                             self.write_enabled = write;
-                            self.prefs.fine_grained = true;
+                            self.prefs.gcm = true;
                             if chosen.is_some() {
                                 self.stop_history();
                                 self.saved_graph = None;

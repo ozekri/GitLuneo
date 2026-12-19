@@ -16,7 +16,8 @@ pub struct Settings {
     pub offline: bool,
     pub account: String,
     pub onboarded: bool,
-    pub fine_grained: bool,
+    // Pre-0.4.4 profiles never opt in to Credential Manager implicitly.
+    pub gcm: bool,
     pub language: Option<crate::i18n::Language>,
     pub editor: crate::editor::Editor,
     pub compact: bool,

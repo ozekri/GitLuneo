@@ -15,7 +15,7 @@
 
 <p align="center">
   Choisis <strong>Français</strong> dès l’accueil ou dans <strong>Settings</strong>.<br>
-  Choisis tes dépôts et tes droits, en lecture seule par défaut. <a href="docs/FR.md#comptes-et-confidentialité">Confidentialité</a><br>
+  Connecte-toi avec Git Credential Manager. GitLuneo démarre en lecture seule. <a href="docs/FR.md#comptes-et-confidentialité">Confidentialité</a><br>
   Compare tes branches locales et distantes.<br>
   Clique sur une branche pour suivre ses commits et repérer les fusions.
 </p>

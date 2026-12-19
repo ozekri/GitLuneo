@@ -7,7 +7,7 @@ The version in `Cargo.toml` is the source of truth. Use three numbers, such as `
 1. Update the version, run `cargo check` to refresh the root entry in `Cargo.lock` and update [the changelog](../CHANGELOG.md). Review the lockfile diff.
 2. Run the [contributor checks](../CONTRIBUTING.md) and review any dependency or license changes. Check for local paths, private examples, credentials, screenshots and caches in the tree.
 3. The Windows workflow checks formatting, Clippy and tests on pull requests. A code push to main or a manual run also creates a seven-day artifact named `gitluneo-windows-x64` after testing both packages. These runs do not create a release. Windows runners consume Actions minutes in private repositories.
-4. Review the installer, portable ZIP and `SHA256SUMS.txt` on a clean Windows x64 profile. Check the English default on a fresh profile, French on a pre-0.4.3 workspace, language switching and persistence, first launch without Git, offline browsing, account selection and switching, the branch graph, IDE launching, upgrading and uninstalling. Use dummy data. Check that the installer leaves other files alone.
+4. Review the installer, portable ZIP and `SHA256SUMS.txt` on a clean Windows x64 profile. Check Git detection, browser sign-in, device code fallback and migration from a previous token profile. Check the English default on a fresh profile, French on a pre-0.4.3 workspace, language switching and persistence, first launch without Git, offline browsing, account selection and switching, the branch graph, IDE launching, upgrading and uninstalling. Use dummy data. Check that the installer leaves other files alone.
 
 ### Local packaging
 
@@ -17,7 +17,7 @@ Use PowerShell 7, Python 3, 7-Zip and the Windows [build prerequisites](../CONTR
 $env:CARGO_HOME = 'D:\Build\cargo'
 $env:CARGO_TARGET_DIR = 'D:\Build\target'
 $compiler = & ./scripts/nsis.ps1
-./scripts/package.ps1 -Makensis $compiler -Tag v0.4.3
+./scripts/package.ps1 -Makensis $compiler -Tag v0.4.4
 ```
 
 The NSIS helper verifies the compiler download and extracts it to a temporary directory. You may instead supply the path to an installed NSIS 3.13 compiler. The packaging script checks the x64 binary and version, collects dependency notices and writes the three build outputs to `dist`. The update manifest is created separately.

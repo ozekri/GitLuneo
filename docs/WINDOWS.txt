@@ -4,29 +4,29 @@ GitLuneo for Windows x64
 Start GitLuneo.exe. New profiles use English. Choose English or Français
 on the welcome screen or in Settings. GitLuneo remembers your choice.
 
-Choose “Continue locally” to explore folders on
-your PC. Use “Add folder” to select a project folder. No account
-is required for local browsing.
+Choose “Continue locally” to explore folders on your PC without a GitHub
+account. Use “Add folder” to select a project folder.
 
-GitHub sign-in works without Git. Click “Sign in to GitHub”. Keep
-“Read only” to browse, or opt in to remote writes. Open the prefilled
-GitHub form. Select a repository owner and specific repositories, review
-the permissions and generate a fine-grained personal token. Paste it only
-into GitLuneo, confirm, then clear your clipboard. Never share the token.
-If upgrading from 0.4.1, revoke the old GitLuneo OAuth authorization at
-https://github.com/settings/applications and reconnect with the same login.
+Choose “Sign in with Git” and finish in your browser. If the browser does
+not return to GitLuneo, cancel and choose “Use a device code instead”.
+Use only the code displayed by Git Credential Manager for your own request.
 
-The installer offers to add Git for Windows only if missing. You can skip
-it for browsing. For local branch operations, clone, push or remote branch
-deletion, run setup again or see https://git-scm.com/install/windows.
-Remote operations use the selected token. Local Git accounts stay separate.
+Windows Setup installs Git for Windows when missing. If Git is present
+without its credential manager, setup offers to repair it. The portable ZIP
+and in-app updates do not install Git. If needed, close GitLuneo and run
+the latest GitLuneo Setup from the official GitHub release.
 
-Use Settings > GitHub account to change accounts or disconnect. This clears
-the active GitHub cache and favorites in GitLuneo. Local folders are shared
-on the same Windows profile. To revoke access, choose “Revoke access”
-and finish by deleting your GitLuneo token on GitHub at
-https://github.com/settings/personal-access-tokens. Disconnecting or
-switching to read-only locally does not reduce a token’s rights on GitHub.
+GitHub may grant Git Credential Manager read and write access to public
+and private repositories, workflows and gists. Read-only mode is a local
+limit in GitLuneo. To enable remote writes, go to Settings > Privacy and
+access, select Read and write and click Save access settings.
+
+Reconnect the same account after upgrading to keep your favorites.
+Remove obsolete GitLuneo tokens at https://github.com/settings/personal-access-tokens.
+Use Settings > GitHub account to switch accounts or sign out. This clears
+the active GitHub cache and favorites. Settings > Revoke access also opens
+https://github.com/settings/applications. Complete revocation on GitHub.
+Revoking Git Credential Manager may affect other applications.
 
 Both editions store local metadata in %LOCALAPPDATA%\GitLuneo. The portable
 edition does not need installation and uses this same Windows profile.

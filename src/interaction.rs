@@ -864,15 +864,15 @@ fn commit_inspector_can_open_a_third_reference_on_the_same_dot() {
 #[test]
 fn privacy_defaults_to_read_only_and_revocation_can_be_cancelled() {
     let mut h = Harness::new();
-    h.app.prefs.fine_grained = true;
+    h.app.prefs.gcm = true;
     h.app.prefs.account = "demo".into();
     h.app.page = Page::Settings;
     h.frame(vec![]);
     h.click(388., 288.);
     assert!(!h.app.accounts.as_ref().unwrap().write);
-    h.click(718., 279.);
+    h.click(718., 440.);
     assert!(h.app.accounts.as_ref().unwrap().write);
-    h.click(440., 279.);
+    h.click(440., 440.);
     assert!(!h.app.accounts.as_ref().unwrap().write);
     let fake = format!("github_pat_{}", "x".repeat(55));
     h.frame(vec![Input::Paste(fake.clone())]);
@@ -882,7 +882,7 @@ fn privacy_defaults_to_read_only_and_revocation_can_be_cancelled() {
             .contains(&fake)
     );
     assert!(!h.app.busy);
-    h.click(396., 635.);
+    h.click(396., 649.);
     assert!(h.app.accounts.is_none());
     h.click(1125., 288.);
     assert!(h.app.accounts.is_some());

@@ -460,6 +460,9 @@ impl ApplicationHandler<Instant> for Loop {
             return;
         };
         if matches!(event, WindowEvent::CloseRequested) {
+            if let Some(flow) = d.app.accounts.as_ref().and_then(|a| a.flow.as_ref()) {
+                flow.cancel();
+            }
             if d.app.running.is_some() {
                 d.app.confirm_exit = true;
                 d.window.request_redraw();

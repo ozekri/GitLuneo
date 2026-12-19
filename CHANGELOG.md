@@ -1,5 +1,12 @@
 # Changelog
 
+## 0.4.4
+
+- Sign in through Git Credential Manager in your browser or with a device code. GitLuneo no longer asks you to create or paste a personal token.
+- Windows Setup detects Git and downloads the latest official Git for Windows with Git Credential Manager when missing. A failed download can be retried.
+- GitLuneo blocks remote writes by default on new sign-ins. GitHub may grant broader access to Git Credential Manager. See [Privacy](PRIVACY.md).
+- Reconnect the same account to keep your favorites. Remove obsolete personal tokens on GitHub separately.
+
 ## 0.4.3
 
 - Choose English or French on the welcome screen or in Settings. Changes take effect immediately and persist on this PC.

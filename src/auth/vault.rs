@@ -4,7 +4,8 @@ use std::{io, ptr, slice};
 use windows_sys::Win32::{Foundation::ERROR_NOT_FOUND, Security::Credentials::*};
 
 const LEGACY_PREFIX: &str = "GitLuneo:github.com:";
-const PREFIX: &str = "GitLuneo:fine:github.com:";
+const FINE_PREFIX: &str = "GitLuneo:fine:github.com:";
+const PREFIX: &str = "GitLuneo:gcm:github.com:";
 
 fn wide(s: &str) -> Vec<u16> {
     s.encode_utf16().chain([0]).collect()
@@ -95,15 +96,17 @@ pub(super) fn users() -> Result<Vec<String>> {
     list(PREFIX)
 }
 pub(super) fn delete_legacy(login: &str) -> Result<()> {
-    delete_target(&wide(&format!(
-        "{LEGACY_PREFIX}{}",
-        login.to_ascii_lowercase()
-    )))
+    for prefix in [LEGACY_PREFIX, FINE_PREFIX] {
+        delete_target(&wide(&format!("{prefix}{}", login.to_ascii_lowercase())))?;
+    }
+    Ok(())
 }
-pub(super) fn retire_oauth() -> Result<()> {
-    for login in list(LEGACY_PREFIX)? {
-        if super::valid_login(&login) {
-            delete_legacy(&login)?;
+pub(super) fn retire_legacy() -> Result<()> {
+    for prefix in [LEGACY_PREFIX, FINE_PREFIX] {
+        for login in list(prefix)? {
+            if super::valid_login(&login) {
+                delete_legacy(&login)?;
+            }
         }
     }
     Ok(())
