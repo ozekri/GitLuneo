@@ -156,6 +156,10 @@ impl App {
             Job::Open(e, ..) => (format!("Ouverture dans {}", e.label()), false),
             Job::Clone(e, ..) => (format!("Clonage pour {}", e.label()), true),
         };
+        if matches!(&job,Job::Run(p) if p.action.remote()) && !self.write_enabled {
+            self.note(gitluneo::auth::READ_ONLY.into());
+            return;
+        }
         if online && self.prefs.offline {
             self.note("Réactive GitHub dans les réglages.".into());
             return;
@@ -267,7 +271,12 @@ impl App {
         };
         let old_editor = self.prefs.editor;
         let modal = dialog("operation").show(ctx, |ui| {
-            d.show(ui, self.prefs.offline, &mut self.prefs.editor)
+            d.show(
+                ui,
+                self.prefs.offline,
+                self.write_enabled,
+                &mut self.prefs.editor,
+            )
         });
         if old_editor != self.prefs.editor {
             self.save();
@@ -305,7 +314,7 @@ struct Selection<'a> {
     online: bool,
 }
 impl Dialog {
-    fn show(&mut self, ui: &mut Ui, offline: bool, editor: &mut Editor) -> Step {
+    fn show(&mut self, ui: &mut Ui, offline: bool, write: bool, editor: &mut Editor) -> Step {
         ui.set_width(454.);
         let small = ui.ctx().screen_rect().height() < 700.;
         ui.spacing_mut().item_spacing = vec2(8., if small { 6. } else { 9. });
@@ -342,7 +351,7 @@ impl Dialog {
             online: !offline && self.repo.remote.is_some(),
         };
         match &mut self.stage {
-            Stage::Menu => selected.menu(ui),
+            Stage::Menu => selected.menu(ui, write),
             Stage::Ide => selected.ide(ui, editor, self.prefer_remote),
             Stage::Review(action) => selected.review(ui, action, &mut self.typed),
         }
@@ -381,7 +390,7 @@ impl Selection<'_> {
             default: self.primary().to_owned(),
         }
     }
-    fn menu(&self, ui: &mut Ui) -> Step {
+    fn menu(&self, ui: &mut Ui, write: bool) -> Step {
         let name = &self.branch.name;
         let local = self.branch.local.is_some();
         let remote = self.branch.remote.is_some();
@@ -400,6 +409,8 @@ impl Selection<'_> {
             let synced = self.branch.state == State::Equal;
             let info = if !self.online {
                 "GitHub en pause"
+            } else if !write {
+                "Lecture seule sur GitHub"
             } else if synced {
                 "Les commits sont déjà synchronisés"
             } else if !remote {
@@ -413,7 +424,7 @@ impl Selection<'_> {
                 "Push vers GitHub",
                 info,
                 MINT,
-                self.online && !synced,
+                self.online && write && !synced,
             ) {
                 let action = Action::Push {
                     previous: self.branch.remote.clone(),
@@ -459,7 +470,9 @@ impl Selection<'_> {
             }
         }
         if let Some(g) = cloud.filter(|g| remote && g.heads.len() > 1) {
-            let info = if self.online {
+            let info = if !write {
+                "Lecture seule sur GitHub"
+            } else if self.online {
                 "Choisir la branche de destination"
             } else {
                 "GitHub en pause"
@@ -470,7 +483,7 @@ impl Selection<'_> {
                 "Fusionner sur GitHub",
                 info,
                 ACCENT,
-                self.online,
+                self.online && write,
             ) {
                 let into = g
                     .heads
@@ -509,6 +522,8 @@ impl Selection<'_> {
                 "Branche principale protégée"
             } else if !self.online {
                 "GitHub en pause"
+            } else if !write {
+                "Lecture seule sur GitHub"
             } else {
                 "Pour tous les collaborateurs, conserve le PC"
             };
@@ -518,7 +533,7 @@ impl Selection<'_> {
                 "Supprimer sur GitHub",
                 info,
                 RED,
-                self.online && !protected,
+                self.online && write && !protected,
             ) {
                 return Step::Open(Stage::Review(Action::DeleteGitHub));
             }
@@ -800,5 +815,29 @@ mod tests {
             };
             assert!(!selected.approved(&Action::DeleteGitHub, protected));
         }
+    }
+}
+
+#[test]
+fn no_remote_job_is_scheduled_in_read_only_mode() {
+    let mut app = App::new(&egui::Context::default());
+    app.prefs.offline = false;
+    for action in [
+        Action::Push { previous: None },
+        Action::DeleteGitHub,
+        Action::MergeGitHub {
+            into: Head::new("main", &"b".repeat(40)),
+        },
+    ] {
+        let plan = Plan {
+            action,
+            repo: Some("demo/project".into()),
+            directory: None,
+            source: Head::new("topic", &"a".repeat(40)),
+            default: "main".into(),
+        };
+        app.run_job(Job::Run(plan));
+        assert!(app.running.is_none());
+        assert_eq!(app.toast.take().unwrap().1, gitluneo::auth::READ_ONLY);
     }
 }

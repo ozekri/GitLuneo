@@ -13,6 +13,7 @@
 </p>
 
 <p align="center">
+  Choisis tes dépôts et tes droits, en lecture seule par défaut. <a href="docs/FR.md#comptes-et-confidentialité">Confidentialité</a><br>
   Compare tes branches locales et distantes.<br>
   Clique sur une branche pour suivre ses commits et repérer les fusions.
 </p>

@@ -48,6 +48,7 @@ enum Tab {
 }
 
 struct App {
+    write_enabled: bool,
     prefs: Settings,
     snap: Snapshot,
     db: Option<Store>,
@@ -92,6 +93,22 @@ struct App {
     #[cfg(feature = "qa")]
     qa: qa::Probe,
 }
+// No old OAuth credential or Git login should trigger requests on upgrade.
+// Keep the snapshot and favorites for a reconnect to the same account.
+fn prepare_session(prefs: &mut Settings, snap: &Snapshot) -> bool {
+    prefs.account.clone_from(&snap.login);
+    if prefs.account.is_empty() {
+        prefs.offline = true;
+        return false;
+    }
+    prefs.onboarded = true;
+    if !prefs.fine_grained {
+        prefs.offline = true;
+        return true;
+    }
+    false
+}
+
 impl App {
     fn new(ctx: &Context) -> Self {
         setup(ctx);
@@ -129,17 +146,13 @@ impl App {
                 prefs.roots.push(path);
             }
         }
-        // Older versions saved the viewer in the snapshot before the
-        // account preference was introduced. Never guess a default login.
-        if !snap.login.is_empty() {
-            prefs.account = snap.login.clone();
-            prefs.onboarded = true;
-        } else {
-            prefs.account.clear();
-            prefs.offline = true;
-        }
+        let migrate = prepare_session(&mut prefs, &snap);
         let work = Workers::start(ctx);
-        let accounts = (!prefs.onboarded).then(|| account::Picker::load(&work));
+        let accounts = if migrate {
+            Some(account::Picker::privacy(&work, true))
+        } else {
+            (!prefs.onboarded).then(|| account::Picker::load(&work))
+        };
         let logo = ctx.load_texture(
             "moon",
             ColorImage::from_rgba_unmultiplied([128, 128], &moon::pixels(128)),
@@ -147,6 +160,7 @@ impl App {
         );
         Self {
             accounts,
+            write_enabled: false,
             repos: merge(&snap).into_iter().map(Arc::new).collect(),
             current_branches: Default::default(),
             prefs,
@@ -282,6 +296,16 @@ impl App {
         let mut changed = false;
         while let Ok(event) = self.work.rx.try_recv() {
             match event {
+                Event::Restricted(result) => {
+                    self.busy = false;
+                    self.write_enabled = false;
+                    if result.is_ok() {
+                        self.note("Lecture seule dans GitLuneo. Révoque aussi le jeton d’écriture sur GitHub.".into());
+                    } else {
+                        self.local_mode(false);
+                        self.warning = "Échec du changement. Révoque le jeton sur GitHub.".into();
+                    }
+                }
                 Event::Accounts(result) => {
                     if let Some(picker) = &mut self.accounts {
                         picker.listed(result);
@@ -299,9 +323,9 @@ impl App {
                         continue;
                     }
                     match result {
-                        Ok((login, remotes)) => {
+                        Ok((login, remotes, write)) => {
                             let expected = chosen.as_ref().unwrap_or(&self.prefs.account);
-                            if !login.eq_ignore_ascii_case(expected) {
+                            if !expected.is_empty() && !login.eq_ignore_ascii_case(expected) {
                                 self.account_error(
                                     "Compte GitHub inattendu. Reconnecte-toi.".into(),
                                 );
@@ -316,6 +340,14 @@ impl App {
                                 self.prefs.offline = false;
                                 self.page = Page::Home;
                             }
+                            self.write_enabled = write;
+                            self.prefs.fine_grained = true;
+                            if chosen.is_some() {
+                                self.stop_history();
+                                self.saved_graph = None;
+                                self.checks = None;
+                                self.explorer = Default::default();
+                            }
                             self.prefs.account = login.clone();
                             self.snap.replace_remote(login, remotes);
                             self.warning.clear();
@@ -324,7 +356,10 @@ impl App {
                                 self.load_checks();
                             }
                         }
-                        Err(e) => self.account_error(e),
+                        Err(e) => {
+                            self.write_enabled = false;
+                            self.account_error(e)
+                        }
                     }
                 }
                 Event::Focus(full, result) => {

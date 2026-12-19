@@ -16,6 +16,7 @@ pub struct Settings {
     pub offline: bool,
     pub account: String,
     pub onboarded: bool,
+    pub fine_grained: bool,
     pub editor: crate::editor::Editor,
     pub compact: bool,
     pub auto_updates: Option<bool>,

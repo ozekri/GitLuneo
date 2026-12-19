@@ -9,7 +9,7 @@ GitLuneo réunit les dépôts de ton compte GitHub et les copies présentes sur 
 ## Prise en main
 
 1. Installe GitLuneo ou extrais le ZIP complet. La connexion à GitHub fonctionne sans Git. Si Git manque, l’installeur propose de le télécharger pour les opérations locales. Décoche cette option si tu veux seulement consulter tes dépôts.
-2. Lance **GitLuneo.exe** et choisis un compte enregistré ou **Se connecter avec GitHub**. Clique sur **Copier le code et ouvrir GitHub**, colle le code sur [github.com/login/device](https://github.com/login/device) et autorise GitLuneo. L’application ouvre ensuite tes dépôts. Ne partage jamais ce code. Tu peux aussi **Continuer en local**.
+2. Lance **GitLuneo.exe**, puis choisis **Se connecter à GitHub** ou **Continuer en local**. En lecture seule, clique sur **Créer un jeton en lecture seule sur GitHub**. Choisis le propriétaire et les dépôts sur GitHub, vérifie les permissions et clique sur **Generate token**. Colle le jeton uniquement dans GitLuneo, confirme puis vide le presse-papiers. Ne le partage jamais.
 3. Choisis **Ajouter un dossier** ou dépose un dossier de projets sur la fenêtre. Pour plusieurs copies d’un même dépôt, le bouton **Copie** permet de choisir le dossier actif.
 4. Pour explorer le dépôt entier, ouvre **Graphe** et choisis le dépôt. Pour suivre une seule branche, ouvre **Mes dépôts**, puis clique sur le nom de la branche.
 
@@ -60,7 +60,7 @@ Tu peux ouvrir le dossier sans changer de branche ou demander explicitement l’
 
 ### Gérer une branche
 
-Le clonage, les commandes sur les branches locales, le push et la suppression distante nécessitent Git. Pour l’ajouter, relance l’installeur ou utilise [le téléchargement officiel de Git pour Windows](https://git-scm.com/install/windows). Les commandes Git utilisent les identifiants de Git et peuvent demander une authentification distincte.
+Le clonage, les commandes sur les branches locales, le push et la suppression distante nécessitent Git. Pour l’ajouter, relance l’installeur ou utilise [le téléchargement officiel de Git pour Windows](https://git-scm.com/install/windows). Pour le clonage, le push et la suppression distante, GitLuneo utilise le jeton du compte actif. Les identifiants habituels de Git restent séparés.
 
 Ouvre **Branches → …** sur la ligne voulue, ou **Actions** depuis son historique. Vérifie le dépôt, le chemin, la branche source et la destination avant de confirmer.
 
@@ -105,6 +105,21 @@ L’interface utilise les polices présentes sur le PC. GitLuneo privilégie Int
 Les transitions du graphe suivent les commits visibles quand les colonnes changent de place. Elles respectent le réglage des effets d’animation de Windows au démarrage. Sur une fenêtre étroite, survole un commit pour voir son titre complet, son auteur et son SHA.
 
 ## Comptes et confidentialité
+
+**Depuis la 0.4.1** — La synchronisation est suspendue jusqu’à la création du nouveau jeton. Clique sur **Révoquer l’ancien accès OAuth**, ou ouvre [les applications autorisées](https://github.com/settings/applications) et révoque GitLuneo dans **Authorized OAuth Apps**. Cette étape reste nécessaire pour supprimer les droits accordés à l’ancienne version. Reconnecte le même compte pour retrouver tes favoris.
+
+**Réglages → Confidentialité et accès** ouvre le formulaire de création d’un [jeton personnel à permissions fines](https://docs.github.com/fr/authentication/keeping-your-account-and-data-secure/managing-your-personal-access-tokens). Choisis **Only select repositories** pour limiter les dépôts privés. Le jeton garde accès en lecture aux données publiques. Il couvre un seul propriétaire à la fois, ton compte ou une organisation. Celle-ci peut exiger une approbation. GitLuneo enregistre un jeton par identifiant GitHub sur ce profil Windows.
+
+| Permission GitHub | Lecture seule par défaut | Lecture et écriture |
+| --- | --- | --- |
+| Contents | Lecture | Lecture et écriture |
+| Pull requests, Actions, Metadata | Lecture | Lecture |
+
+GitHub propose une expiration à 90 jours avec le formulaire de GitLuneo. Change le nom si tu as déjà un jeton du même nom. Tu peux te reconnecter après expiration. Vérifie les permissions sur GitHub avant de créer le jeton. GitLuneo ne peut pas déduire tous les droits accordés à partir du texte collé.
+
+**Passer en lecture seule** bloque les modifications distantes dans GitLuneo. Cela ne modifie pas les droits du jeton sur GitHub. Pour réduire ces droits aussi, remplace le jeton par un jeton de lecture puis supprime l’ancien sur GitHub. Les opérations purement locales restent possibles.
+
+**Réglages → Révoquer l’accès** te déconnecte après confirmation et ouvre [les jetons GitHub](https://github.com/settings/personal-access-tokens). Clique sur **Delete** pour chaque jeton GitLuneo à révoquer. La suppression sur GitHub est indispensable, y compris si le navigateur ne s’ouvre pas.
 
 **Réglages → Compte GitHub** permet de se reconnecter, de changer de compte ou de déconnecter GitLuneo. Les jetons GitLuneo sont protégés par le gestionnaire d’identifiants Windows. Le changement de compte remplace les données GitHub et efface les favoris. Les dossiers locaux restent suivis. **Effacer mes données** supprime aussi les sessions GitLuneo de ce profil et réinitialise les dossiers suivis et les préférences, sans supprimer les projets ni les identifiants gérés par Git.
 

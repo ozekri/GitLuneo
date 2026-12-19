@@ -7,103 +7,16 @@ use reqwest::{
 };
 use serde::Deserialize;
 use serde_json::{Value, json};
-use std::{
-    io::Write,
-    process::{Command, Stdio},
-    time::Duration,
-};
+use std::time::Duration;
 
-fn git() -> Result<Command> {
-    let mut cmd = crate::git_cmd::command()?;
-    cmd.current_dir(std::env::temp_dir())
-        .env("GIT_TERMINAL_PROMPT", "0");
-    #[cfg(windows)]
-    {
-        use std::os::windows::process::CommandExt;
-        cmd.creation_flags(0x08000000);
-    }
-    Ok(cmd)
-}
-
-fn credential(account: &str) -> Result<String> {
-    ensure!(!account.is_empty(), "Choisis un compte GitHub.");
-    ensure!(
-        account
-            .bytes()
-            .all(|c| c.is_ascii_alphanumeric() || matches!(c, b'-' | b'_')),
-        "Identifiant GitHub invalide"
-    );
-    let mut child = git()?
-        .env("GCM_INTERACTIVE", "never")
-        .args(["credential", "fill"])
-        .stdin(Stdio::piped())
-        .stdout(Stdio::piped())
-        .stderr(Stdio::null())
-        .spawn()
-        .context("Git pour Windows introuvable")?;
-    let mut stdin = child.stdin.take().context("Git indisponible")?;
-    writeln!(stdin, "protocol=https\nhost=github.com")?;
-    writeln!(stdin, "username={account}")?;
-    writeln!(stdin)?;
-    drop(stdin);
-    let output = child.wait_with_output()?;
-    String::from_utf8_lossy(&output.stdout)
-        .lines()
-        .find_map(|s| s.strip_prefix("password="))
-        .filter(|s| !s.is_empty())
-        .map(String::from)
-        .context("Ce compte Git n’est plus disponible. Reconnecte-le avec GitHub.")
-}
-
-fn names(text: &str) -> Vec<String> {
-    let mut result = Vec::new();
-    for account in text.lines().map(str::trim) {
-        if !account.is_empty()
-            && account.len() <= 100
-            && account
-                .bytes()
-                .all(|c| c.is_ascii_alphanumeric() || matches!(c, b'-' | b'_'))
-            && !result
-                .iter()
-                .any(|a: &String| a.eq_ignore_ascii_case(account))
-        {
-            result.push(account.to_owned());
-        }
-    }
-    result
-}
-
-/// Keep previously saved Git accounts available. Missing Git or GCM never
-/// prevents a new device login, including in the portable edition.
 pub fn accounts() -> Result<Vec<String>> {
-    let mut result = crate::auth::users()?;
-    if let Ok(output) = git().and_then(|mut cmd| {
-        Ok(cmd
-            .args([
-                "credential-manager",
-                "github",
-                "list",
-                "--url",
-                "https://github.com",
-                "--no-ui",
-            ])
-            .stdin(Stdio::null())
-            .output()?)
-    }) && output.status.success()
-    {
-        for name in names(&String::from_utf8_lossy(&output.stdout)) {
-            if !result.iter().any(|s| s.eq_ignore_ascii_case(&name)) {
-                result.push(name)
-            }
-        }
-    }
-    Ok(result)
+    crate::auth::users()
 }
 
 #[derive(Clone)]
 pub struct Api {
     client: Client,
-    expires: i64,
+    pub(crate) write: bool,
 }
 
 const INDEX: &str = r#"
@@ -194,21 +107,16 @@ fn decode(response: Response) -> Result<Value> {
 
 impl Api {
     pub fn new(account: &str) -> Result<Self> {
-        let (token, expires) = match crate::auth::load(account)? {
-            Some(grant) => (grant.token, grant.expires),
-            None => (credential(account)?, i64::MAX),
-        };
-        let (api, login) = Self::from_token(&token, expires)?;
+        let grant = crate::auth::load(account)?;
+        let (api, login) = Self::from_grant(&grant)?;
         ensure!(
             login.eq_ignore_ascii_case(account),
             "Le compte GitHub reçu ne correspond pas au compte choisi."
         );
         Ok(api)
     }
-    pub(crate) fn fresh(&self) -> bool {
-        self.expires > now() + 120
-    }
-    pub(crate) fn from_token(token: &str, expires: i64) -> Result<(Self, String)> {
+    pub(crate) fn from_grant(grant: &crate::auth::Grant) -> Result<(Self, String)> {
+        let token = &grant.token;
         let mut headers = HeaderMap::new();
         let mut value = HeaderValue::from_str(&format!("Bearer {token}"))?;
         value.set_sensitive(true);
@@ -216,11 +124,15 @@ impl Api {
         let client = Client::builder()
             .user_agent(concat!("GitLuneo/", env!("CARGO_PKG_VERSION")))
             .default_headers(headers)
+            .https_only(true)
             .redirect(Policy::none())
             .connect_timeout(Duration::from_secs(6))
             .timeout(Duration::from_secs(24))
             .build()?;
-        let api = Self { client, expires };
+        let api = Self {
+            client,
+            write: grant.write,
+        };
         let data = api.query("query { viewer { login } }", json!({}))?;
         let login = data["viewer"]["login"]
             .as_str()
@@ -338,6 +250,7 @@ impl Api {
         source: &crate::ops::Head,
         base: &crate::ops::Head,
     ) -> Result<String> {
+        ensure!(self.write, crate::auth::READ_ONLY);
         crate::ops::valid_repo(repo)?;
         let current = self.focused(repo)?;
         Self::publish_merge(repo, &current, source, base, |url, body| {
@@ -598,17 +511,25 @@ mod tests {
 #[cfg(test)]
 mod account_tests {
     #[test]
+    fn read_only_denies_a_merge_before_touching_the_network() {
+        let api = super::Api {
+            client: reqwest::blocking::Client::new(),
+            write: false,
+        };
+        let from = crate::ops::Head::new("source", &"a".repeat(40));
+        let into = crate::ops::Head::new("main", &"b".repeat(40));
+        assert_eq!(
+            api.merge_remote("invalid", &from, &into)
+                .unwrap_err()
+                .to_string(),
+            crate::auth::READ_ONLY
+        );
+    }
+
+    #[test]
     fn no_implicit_github_account() {
         for invalid in ["", "alice\nhost=example.org", "alice@corp"] {
             assert!(super::Api::new(invalid).is_err());
         }
-    }
-
-    #[test]
-    fn only_display_unique_github_account_names() {
-        assert_eq!(
-            super::names("  dev-A\nDev-a\n\nother_account\nurl=https://example.org\ninvalid name"),
-            ["dev-A", "other_account"]
-        );
     }
 }

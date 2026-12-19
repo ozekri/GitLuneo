@@ -1,5 +1,12 @@
 # Changelog
 
+## 0.4.2
+
+- Choose a fine-grained personal access token on GitHub. Start in read-only mode and select specific repositories. The write option changes only the Contents permission.
+- Review privacy before connecting. Switch back to local read-only enforcement or disconnect and finish revocation on GitHub.
+- The previous OAuth login is disabled. Choose a new token to resume sync. Revoke the old GitLuneo OAuth authorization in GitHub settings.
+- GitLuneo no longer picks up broader Git Credential Manager credentials. Local Git operations and browsing remain available.
+
 ## 0.4.1
 
 - Sign in directly with a GitHub device code. GitLuneo verifies the account and opens its repositories automatically, even without Git. Previously saved Git accounts remain available.

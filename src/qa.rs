@@ -243,7 +243,7 @@ impl App {
                     self.explorer.qa_mode(true);
                 }
                 31 if self.prefs.offline => {
-                    self.accounts = Some(account::Picker::preview_device());
+                    self.accounts = Some(account::Picker::privacy(&self.work, false));
                 }
                 _ => ctx.send_viewport_cmd(ViewportCommand::Close),
             }

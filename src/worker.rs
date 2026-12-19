@@ -15,6 +15,8 @@ use std::{
 
 pub enum Request {
     Accounts,
+    Connect(crate::auth::Grant),
+    Restrict(String),
     Forget(String, bool),
     Sync(String),
     Focus(String),
@@ -30,7 +32,8 @@ pub enum Task {
 }
 pub enum Event {
     Accounts(Result<Vec<String>, String>),
-    Sync(Result<(String, Vec<Remote>), String>),
+    Sync(Result<(String, Vec<Remote>, bool), String>),
+    Restricted(Result<(), String>),
     Focus(String, Result<Remote, String>),
     Scan(Vec<PathBuf>, Vec<Local>, usize, usize),
     Update(Local),
@@ -108,7 +111,6 @@ impl Session {
         let mut cached = self.0.lock().unwrap_or_else(|e| e.into_inner());
         if let Some((account, api)) = cached.as_ref()
             && user == account
-            && api.fresh()
         {
             return Ok(api.clone());
         }
@@ -139,18 +141,42 @@ fn network(net: Receiver<Request>, out: Port, session: Session) {
                 let accounts = github::accounts().map_err(|e| e.to_string());
                 out.send(Event::Accounts(accounts));
             }
-            Request::Sync(account) => {
+            Request::Restrict(account) => {
+                let result = (|| -> anyhow::Result<()> {
+                    let mut grant = crate::auth::load(&account)?;
+                    grant.write = false;
+                    crate::auth::save(&account, &grant)
+                })();
+                session.replace(None);
+                out.send(Event::Restricted(result.map_err(|e| e.to_string())));
+            }
+            Request::Sync(_) | Request::Connect(_) => {
                 let result = (|| -> anyhow::Result<_> {
-                    anyhow::ensure!(!account.is_empty(), "Choisis un compte GitHub.");
-                    let api = session.connect(&account)?;
-                    let data = api.index()?;
+                    let (api, account, grant) = match job {
+                        Request::Connect(grant) => {
+                            let (api, name) = github::Api::from_grant(&grant)?;
+                            (api, name, Some(grant))
+                        }
+                        Request::Sync(account) => {
+                            anyhow::ensure!(!account.is_empty(), "Choisis un compte GitHub.");
+                            let api = session.connect(&account)?;
+                            (api, account, None)
+                        }
+                        _ => unreachable!(),
+                    };
+                    let (login, remotes) = api.index()?;
                     anyhow::ensure!(
-                        account.eq_ignore_ascii_case(&data.0),
+                        account.eq_ignore_ascii_case(&login),
                         "Le compte GitHub actif a changé. Vérifie ton choix."
                     );
-                    user = data.0.clone();
+                    // A failed login must not replace a previously working credential.
+                    if let Some(grant) = grant {
+                        crate::auth::save(&login, &grant)?;
+                    }
+                    let write = api.write;
+                    user = login.clone();
                     session.replace(Some((user.clone(), api)));
-                    Ok(data)
+                    Ok((login, remotes, write))
                 })();
                 if result.is_err() {
                     session.replace(None);

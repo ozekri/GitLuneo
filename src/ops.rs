@@ -98,6 +98,7 @@ impl Plan {
         let repo = self.repo.as_deref().unwrap_or_default();
         if self.action.remote() {
             valid_repo(repo)?;
+            crate::auth::load(account)?.require_write()?;
         }
         if let Action::MergeGitHub { into } = &self.action {
             into.validate()?;
@@ -337,19 +338,69 @@ pub(crate) fn verify_url(path: &Path, url: &str, expected: &str) -> Result<()> {
 }
 
 pub(crate) fn github_git(account: &str, path: &Path, args: &[&str]) -> Result<String> {
-    if account.is_empty() {
+    let Some((cmd, rest)) = args.split_first() else {
+        bail!("Commande Git manquante")
+    };
+    ensure!(
+        matches!(*cmd, "push" | "clone" | "ls-remote"),
+        "Commande Git inconnue"
+    );
+    let url = rest
+        .windows(2)
+        .find(|a| a[0] == "--")
+        .context("Adresse GitHub manquante")?[1];
+    // The local bare-repository regression tests never use the Windows vault.
+    #[cfg(test)]
+    if Path::new(url).is_absolute() && Path::new(url).is_dir() {
         return git(path, args);
     }
-    ensure!(
-        account
-            .bytes()
-            .all(|c| c.is_ascii_alphanumeric() || matches!(c, b'-' | b'_')),
-        "Compte GitHub non reconnu"
-    );
-    let hint = format!("credential.https://github.com.username={account}");
-    let mut scoped = vec!["-c", hint.as_str()];
-    scoped.extend_from_slice(args);
-    git(path, &scoped)
+    let repo = url
+        .strip_prefix("https://github.com/")
+        .and_then(|u| u.strip_suffix(".git"))
+        .context("Adresse GitHub invalide")?;
+    valid_repo(repo)?;
+    let grant = crate::auth::load(account)?;
+    if *cmd == "push" {
+        grant.require_write()?;
+    }
+    let mut command = git_command(path)?;
+    authenticated(&mut command, url, &grant);
+    result(command.args(args).output().context("Git indisponible")?)
+}
+
+// Only the Git child receives this URL-scoped HTTP header. Never put the
+// token in a stored remote, argv, a credential helper or an on-disk config.
+fn authenticated(c: &mut std::process::Command, url: &str, grant: &crate::auth::Grant) {
+    use base64::{Engine, engine::general_purpose::STANDARD};
+    let encoded = STANDARD.encode(format!("x-access-token:{}", grant.token));
+    for (name, _) in std::env::vars_os() {
+        let key = name.to_string_lossy().to_ascii_uppercase();
+        if key.starts_with("GIT_TRACE")
+            || key.starts_with("GIT_CONFIG_")
+            || matches!(
+                key.as_str(),
+                "GIT_CURL_VERBOSE" | "GIT_ASKPASS" | "SSH_ASKPASS" | "GIT_SSL_NO_VERIFY"
+            )
+        {
+            c.env_remove(name);
+        }
+    }
+    c.env("GITLUNEO_HTTP", format!("Authorization: Basic {encoded}"))
+        .env("GIT_ASKPASS", "")
+        .env("GIT_TRACE_REDACT", "1")
+        .args([
+            "-c",
+            "credential.helper=",
+            "-c",
+            "credential.interactive=false",
+            "-c",
+            "http.extraHeader=",
+            "-c",
+            "http.sslVerify=true",
+        ])
+        .arg("-c")
+        .arg(format!("http.{url}.extraHeader="))
+        .arg(format!("--config-env=http.{url}.extraHeader=GITLUNEO_HTTP"));
 }
 fn advertised(
     account: &str,
@@ -439,21 +490,18 @@ fn push(account: &str, path: &Path, url: &str, head: &Head, previous: Option<&st
 }
 
 fn run(path: &Path, args: &[&str]) -> Result<Output> {
+    git_command(path)?
+        .args(args)
+        .output()
+        .context("Impossible de lancer Git pour Windows")
+}
+
+fn git_command(path: &Path) -> Result<std::process::Command> {
     let mut c = crate::git_cmd::command()?;
     c.current_dir(path)
         .stdin(Stdio::null())
         .env("GIT_TERMINAL_PROMPT", "0")
-        .env(
-            "GCM_INTERACTIVE",
-            if args
-                .iter()
-                .any(|a| a.starts_with("credential.https://github.com.username="))
-            {
-                "auto"
-            } else {
-                "never"
-            },
-        )
+        .env("GCM_INTERACTIVE", "never")
         .env("LC_ALL", "C")
         .env("GIT_OPTIONAL_LOCKS", "0");
     for var in [
@@ -482,14 +530,14 @@ fn run(path: &Path, args: &[&str]) -> Result<Output> {
         "http.lowSpeedLimit=100",
         "-c",
         "http.lowSpeedTime=45",
-    ])
-    .args(args)
-    .output()
-    .context("Impossible de lancer Git pour Windows")
+    ]);
+    Ok(c)
 }
 
 pub fn git(path: &Path, args: &[&str]) -> Result<String> {
-    let output = run(path, args)?;
+    result(run(path, args)?)
+}
+fn result(output: Output) -> Result<String> {
     if !output.status.success() {
         // Git errors may echo a credential-bearing URL. Never return raw stderr.
         let error = String::from_utf8_lossy(&output.stderr).to_ascii_lowercase();
@@ -651,6 +699,35 @@ mod tests {
         )
         .execute("")?;
         assert_eq!(head(&path, "main").oid, topic.oid);
+        Ok(())
+    }
+    #[test]
+    fn auth_is_ephemeral_and_scoped_to_one_repository() -> Result<()> {
+        let dir = tempdir()?;
+        let grant = crate::auth::Grant::new(&format!("github_pat_{}", "a".repeat(55)), false)?;
+        let mut c = git_command(dir.path())?;
+        let url = "https://github.com/demo/project.git";
+        authenticated(&mut c, url, &grant);
+        assert!(
+            c.get_args()
+                .all(|arg| !arg.to_string_lossy().contains(&grant.token))
+        );
+        let out = c
+            .args(["config", "--get-urlmatch", "http.extraHeader", url])
+            .output()?;
+        assert!(out.status.success());
+        assert!(String::from_utf8_lossy(&out.stdout).contains("Authorization: Basic "));
+        let mut c = git_command(dir.path())?;
+        authenticated(&mut c, url, &grant);
+        let out = c
+            .args([
+                "config",
+                "--get-urlmatch",
+                "http.extraHeader",
+                "https://github.com/demo/other.git",
+            ])
+            .output()?;
+        assert!(!String::from_utf8_lossy(&out.stdout).contains("Authorization: Basic "));
         Ok(())
     }
     #[test]

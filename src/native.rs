@@ -370,6 +370,14 @@ impl Desktop {
             for cmd in &v.commands {
                 match cmd {
                     egui::ViewportCommand::Close => events.exit(),
+                    egui::ViewportCommand::RequestPaste => {
+                        let value = self.input.clipboard_text().unwrap_or_default();
+                        self.input
+                            .egui_input_mut()
+                            .events
+                            .push(egui::Event::Paste(value));
+                        win.request_redraw();
+                    }
                     egui::ViewportCommand::InnerSize(s) => {
                         let _ = win.request_inner_size(LogicalSize::new(s.x, s.y));
                     }

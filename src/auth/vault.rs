@@ -3,7 +3,8 @@ use anyhow::{Context, Result, ensure};
 use std::{io, ptr, slice};
 use windows_sys::Win32::{Foundation::ERROR_NOT_FOUND, Security::Credentials::*};
 
-const PREFIX: &str = "GitLuneo:github.com:";
+const LEGACY_PREFIX: &str = "GitLuneo:github.com:";
+const PREFIX: &str = "GitLuneo:fine:github.com:";
 
 fn wide(s: &str) -> Vec<u16> {
     s.encode_utf16().chain([0]).collect()
@@ -73,12 +74,32 @@ pub(super) fn read(account: &str) -> Result<Option<Vec<u8>>> {
 }
 
 pub(super) fn delete(account: &str) -> Result<()> {
+    delete_target(&target(account))
+}
+fn delete_target(name: &[u16]) -> Result<()> {
     // SAFETY: the temporary target is NUL terminated and valid for this call.
-    check(unsafe { CredDeleteW(target(account).as_ptr(), CRED_TYPE_GENERIC, 0) })?;
+    check(unsafe { CredDeleteW(name.as_ptr(), CRED_TYPE_GENERIC, 0) })?;
     Ok(())
 }
 
 pub(super) fn users() -> Result<Vec<String>> {
+    list(PREFIX)
+}
+pub(super) fn delete_legacy(login: &str) -> Result<()> {
+    delete_target(&wide(&format!(
+        "{LEGACY_PREFIX}{}",
+        login.to_ascii_lowercase()
+    )))
+}
+pub(super) fn retire_oauth() -> Result<()> {
+    for login in list(LEGACY_PREFIX)? {
+        if super::valid_login(&login) {
+            delete_legacy(&login)?;
+        }
+    }
+    Ok(())
+}
+fn list(prefix: &str) -> Result<Vec<String>> {
     let mut count = 0;
     let mut items = ptr::null_mut();
     let mut users = Vec::new();
@@ -86,7 +107,7 @@ pub(super) fn users() -> Result<Vec<String>> {
     // in one allocation. Copy only our own usernames before releasing it.
     unsafe {
         if !check(CredEnumerateW(
-            wide(&format!("{PREFIX}*")).as_ptr(),
+            wide(&format!("{prefix}*")).as_ptr(),
             0,
             &mut count,
             &mut items,
