@@ -97,7 +97,7 @@ impl App {
             } else {
                 self.prefs.offline = !self.prefs.offline;
                 self.stop_history();
-                self.save();
+                self.alerts_changed();
                 if self.prefs.offline {
                     let _ = self.work.tx.send(Request::Reset);
                 } else {
@@ -296,6 +296,16 @@ impl App {
             13.,
             DIM,
         );
+        if button(
+            ui,
+            rect(x + 135., bottom - 16., 156., 32.),
+            "notifications",
+            "Notifications",
+            ic::BELL,
+            false,
+        ) {
+            self.page = Page::Notifications;
+        }
         if button(
             ui,
             rect(r.right() - 385., bottom - 16., 194., 32.),
@@ -611,7 +621,7 @@ struct FeedEvent<'a> {
 }
 
 // Versions up to 0.4.2 wrote French labels into the activity cache.
-fn activity_label(kind: &str) -> (&'static str, C, &str) {
+pub(super) fn activity_label(kind: &str) -> (&'static str, C, &str) {
     match kind {
         "branch_deleted" | "Branche supprimée" => {
             (ic::TRASH, RED, tr!("Branch deleted", "Branche supprimée"))

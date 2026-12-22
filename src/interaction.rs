@@ -910,3 +910,46 @@ fn settings_switches_language_without_resetting_the_workspace() {
     assert_eq!(h.app.page, Page::Settings);
     assert_eq!(h.app.snap.login, "demo");
 }
+
+#[test]
+fn notification_switches_and_test_button_work_in_both_languages() {
+    for language in [Language::English, Language::French] {
+        let mut h = Harness::new();
+        h.app.prefs.language = Some(language);
+        h.app.inbox.tray_available = true;
+        h.app.page = Page::Notifications;
+        h.frame(vec![]);
+        h.frame(vec![]);
+        let toggle = |h: &mut Harness, labels: [&str; 2]| {
+            let row = labels
+                .into_iter()
+                .find_map(|label| h.ctx.read_response(Id::new(("alert", label))))
+                .expect("visible switch");
+            let pos = row.interact_rect.right_center() - vec2(18., 0.);
+            h.click(pos.x, pos.y);
+        };
+        toggle(
+            &mut h,
+            ["Keep running when closed", "Rester actif à la fermeture"],
+        );
+        assert!(h.app.prefs.alerts.keep_running);
+        toggle(&mut h, ["Windows notifications", "Notifications Windows"]);
+        assert!(!h.app.prefs.alerts.desktop);
+        toggle(&mut h, ["Show details", "Afficher les détails"]);
+        assert!(!h.app.prefs.alerts.details);
+        toggle(&mut h, ["Windows notifications", "Notifications Windows"]);
+        toggle(&mut h, ["Show details", "Afficher les détails"]);
+        assert!(h.app.prefs.alerts.details);
+        toggle(&mut h, ["Failed GitHub Actions", "Échecs GitHub Actions"]);
+        assert!(h.app.prefs.alerts.failures);
+        toggle(&mut h, ["Favorites only", "Favoris uniquement"]);
+        assert!(h.app.prefs.alerts.favorites_only);
+        h.click(1130., 110.);
+        assert!(h.app.inbox.test_alert);
+        h.click(1050., 191.);
+        assert!(h.app.inbox.hide);
+        h.click(282., 111.);
+        assert_eq!(h.app.page, Page::Settings);
+    }
+    Language::English.activate();
+}

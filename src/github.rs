@@ -1,4 +1,6 @@
+pub(crate) mod alerts;
 use crate::model::*;
+pub use alerts::{Failure, FailurePage, Preview};
 use anyhow::{Context, Result, bail, ensure};
 use reqwest::{
     blocking::{Client, Response},
@@ -26,6 +28,7 @@ query($after:String){
  nodes {nameWithOwner isPrivate isArchived isFork pushedAt defaultBranchRef{name}
  primaryLanguage{name color}
  pullRequests(states:OPEN){totalCount}
+ recentPulls:pullRequests(first:5,orderBy:{field:CREATED_AT,direction:DESC}){nodes{number}}
  refs(refPrefix:"refs/heads/",first:25){pageInfo{hasNextPage endCursor} nodes{name target{oid}}}
  }
  }}
@@ -81,6 +84,7 @@ struct Item {
     default_branch_ref: Option<Named>,
     primary_language: Option<Named>,
     pull_requests: Count,
+    recent_pulls: Option<Pulls>,
     refs: Option<Page<Ref>>,
 }
 #[derive(Deserialize, Default)]
@@ -93,6 +97,15 @@ struct Count {
     #[serde(rename = "totalCount")]
     total: u32,
 }
+#[derive(Deserialize)]
+struct Pulls {
+    nodes: Vec<PullNumber>,
+}
+#[derive(Deserialize)]
+struct PullNumber {
+    number: u64,
+}
+
 fn line_stats(node: &Value) -> LineStats {
     match (node["additions"].as_u64(), node["deletions"].as_u64()) {
         (Some(added), Some(removed)) => LineStats::Known { added, removed },
@@ -236,6 +249,7 @@ impl Api {
                 nameWithOwner isPrivate isArchived isFork pushedAt defaultBranchRef{name}
                 primaryLanguage{name color}
                 pullRequests(states:OPEN){totalCount}
+                recentPulls:pullRequests(first:5,orderBy:{field:CREATED_AT,direction:DESC}){nodes{number}}
                 refs(refPrefix:"refs/heads/",first:100){pageInfo{hasNextPage endCursor} nodes{name target{oid}}}
             }
         }"#;
@@ -255,6 +269,9 @@ impl Api {
             color: lang.color.unwrap_or_default(),
             pushed: timestamp(item.pushed_at.as_deref().unwrap_or_default()),
             prs: item.pull_requests.total,
+            recent_pulls: item
+                .recent_pulls
+                .map(|p| p.nodes.into_iter().map(|n| n.number).collect()),
             ..Remote::default()
         };
         let (owner, name) = repo

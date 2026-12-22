@@ -1,6 +1,7 @@
 use super::*;
 mod inspector;
 mod lines;
+pub(crate) use lines::paint as line_counts;
 mod list;
 mod picker;
 mod rails;

@@ -1,5 +1,11 @@
 # Changelog
 
+## 0.5.0
+
+- Open the mini dashboard from the bell or the moon near the Windows clock. Select an event to see its branch, pull request, failed workflow or app update.
+- Pick event types, restrict activity to favorites and send a test notification in **Settings → Notifications**. Windows alerts are grouped and hide project details by default.
+- Enable **Keep running when closed** to stay in the notification area. Hiding or minimizing the window releases its renderer and switches local monitoring to Git metadata. Double-click the moon to restore GitLuneo or right-click it to mute alerts or quit.
+
 ## 0.4.5
 
 - See added and deleted lines beside each commit in the graph and branch history. Hover or open a commit for exact counts.

@@ -82,6 +82,20 @@ Les suppressions exigent de recopier le nom exact. GitLuneo protège `main`, `ma
 
 Les opérations GitHub nécessitent les droits adaptés. Le push et la suppression distante utilisent Git en HTTPS. GitLuneo vérifie le dépôt visé et refuse les redirections de l’adresse Git. Le push conserve la configuration locale des branches de suivi.
 
+## Mini-tableau de bord et notifications
+
+![Activité récente sur des dépôts fictifs](../assets/mini-fr.png)
+
+Clique sur la cloche ou sur la lune près de l’heure Windows. La lune devient dorée quand une nouveauté arrive. Clique sur un événement pour ouvrir l’historique de la branche, la pull request, le workflow en échec ou la mise à jour. Les flèches et Entrée permettent de naviguer. Échap ferme le mini-tableau. Un double-clic sur la lune ouvre la fenêtre principale.
+
+Dans **Réglages → Notifications**, choisis les types d’événements et les alertes Windows. **Favoris uniquement** filtre le mini-tableau, les alertes et les vérifications facultatives de workflows. Tous les dépôts continuent de se synchroniser. Les mises à jour de GitLuneo ont leur propre interrupteur.
+
+Les alertes sont regroupées quand l’appli est en arrière-plan. Par défaut, elles masquent les noms des dépôts, des branches et des workflows. **Afficher les détails** peut rendre ces noms visibles dans l’historique des notifications Windows ou sur l’écran verrouillé. **Envoyer un test** permet de vérifier tes réglages. Windows peut masquer les alertes.
+
+Fermer la fenêtre quitte normalement GitLuneo. **Masquer** le garde actif cette fois-ci. Active **Rester actif à la fermeture** pour conserver ce comportement. Un clic droit sur la lune permet de couper les alertes ou de choisir **Quitter GitLuneo**. Quitte complètement l’appli avant une installation manuelle.
+
+Le mini-tableau garde jusqu’à 60 événements en mémoire. Les indicateurs de lecture ne sont pas enregistrés. Une partie de l’activité déjà en cache peut réapparaître au démarrage, marquée comme lue.
+
 ## Mettre à jour GitLuneo
 
 Dans **Réglages**, clique sur **Rechercher des mises à jour**. Par défaut, avec un compte connecté, la recherche commence cinq secondes après l’affichage de la fenêtre, puis se répète toutes les six heures. En mode local, elle reste désactivée sauf si tu as coché **Automatique**.
@@ -110,7 +124,7 @@ Les transitions du graphe suivent les commits visibles quand les colonnes change
 
 ## Comptes et confidentialité
 
-**Après la mise à jour**, reconnecte le même compte pour garder tes favoris. La synchronisation reste en pause jusqu’à ta connexion. La mise à jour intégrée et le ZIP n’installent pas Git. Si nécessaire, clique sur **Télécharger l’installeur GitLuneo**, ferme GitLuneo et lance l’installeur.
+**Si tu viens d’une version antérieure à la 0.4.4**, reconnecte le même compte pour garder tes favoris. La synchronisation reste en pause jusqu’à ta connexion. La mise à jour intégrée et le ZIP n’installent pas Git. Si nécessaire, clique sur **Télécharger l’installeur GitLuneo**, ferme GitLuneo et lance l’installeur.
 
 Git Credential Manager demande une autorisation GitHub qui peut inclure la lecture et l’écriture sur les dépôts publics et privés, les workflows et les gists. Vérifie les droits sur GitHub. Si tu les trouves trop larges, tu peux rester en local.
 
@@ -127,10 +141,12 @@ Les anciens jetons ne sont plus utilisés. Supprime les [anciens jetons GitLuneo
 La fenêtre affiche le cache dès le démarrage. Le premier rendu Direct3D 11 utilise WARP pendant l’initialisation du GPU. Le rendu bascule ensuite sur l’accélération matérielle quand elle est disponible. La fenêtre se réveille sur les entrées, les réponses des tâches de fond et les échéances d’actualisation.
 
 - GitHub est interrogé toutes les deux minutes. Le dépôt ouvert est vérifié toutes les 30 secondes lorsque la fenêtre est active. Après une opération distante, une lecture ciblée actualise le dépôt concerné. Les événements signalent les différences observées entre deux lectures, sans garantie de capter tous les changements intermédiaires.
+- Quand la fenêtre est réduite ou masquée, GitLuneo libère les ressources de rendu et surveille les références Git locales. Les modifications des fichiers sont réévaluées à la réouverture.
+- La synchronisation inclut les numéros des cinq dernières pull requests par dépôt. **Échecs GitHub Actions** est désactivé par défaut. Si tu l’actives, les dépôts éligibles sont vérifiés à tour de rôle, avec au plus quatre requêtes supplémentaires par minute. Le mini-tableau peut demander à GitHub les nombres de lignes ajoutées et supprimées des commits distants visibles.
 - Les fichiers locaux sont surveillés et les événements rapprochés sont regroupés. **Réglages → Analyser** relance la découverte. Celle-ci parcourt jusqu’à huit niveaux, ignore les liens, les dépendances et certains répertoires de compilation, puis s’arrête au premier dossier contenant `.git`. Ajoute directement un dépôt imbriqué pour le voir.
 - L’historique utilise les objets Git déjà présents sur le PC. Les requêtes complémentaires à GitHub regroupent jusqu’à huit pointes et reprennent chaque branche à son propre curseur. Une référence exclusivement locale n’est jamais demandée à GitHub.
 - **Réglages → Pause** suspend les nouvelles synchronisations GitHub. L’historique distant non disponible sur le PC nécessite une connexion. Les branches locales d’une autre machine restent invisibles tant qu’elles n’ont pas été publiées.
-- Le cache SQLite non chiffré se trouve dans `%LOCALAPPDATA%\GitLuneo\workspace.sqlite3`. Il conserve les chemins locaux, les métadonnées des dépôts, les branches, les SHA de pointe, les préférences et jusqu’à 500 changements détectés. Le jeton reste hors du cache. Les titres des commits consultés sont gardés en mémoire pendant l’exploration.
+- Le cache SQLite non chiffré se trouve dans `%LOCALAPPDATA%\GitLuneo\workspace.sqlite3`. Il conserve les chemins locaux, les métadonnées des dépôts, les branches, les SHA de pointe, les numéros des pull requests récentes, les préférences et jusqu’à 500 changements détectés. Le jeton reste hors du cache. Les titres des commits consultés sont gardés en mémoire pendant l’exploration.
 - La consultation ne publie aucun fichier ni commit. Les opérations d’écriture sont déclenchées par l’utilisateur. Les outils Git et les hooks installés localement peuvent intervenir pendant une commande.
 
 ## Compiler et tester sous Windows

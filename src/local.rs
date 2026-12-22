@@ -138,6 +138,10 @@ pub fn discover(roots: &[PathBuf]) -> (Vec<PathBuf>, usize) {
 }
 
 pub fn inspect(path: &Path) -> Result<Local> {
+    inspect_git(path, true)
+}
+
+pub(crate) fn inspect_git(path: &Path, worktree: bool) -> Result<Local> {
     let git = Repository::open(path)?;
     let mut out = Local {
         path: path.to_path_buf(),
@@ -180,6 +184,9 @@ pub fn inspect(path: &Path) -> Result<Local> {
                 }
             }
         }
+    }
+    if !worktree {
+        return Ok(out);
     }
     let mut opts = StatusOptions::new();
     opts.include_untracked(true)

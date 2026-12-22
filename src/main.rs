@@ -8,6 +8,7 @@ mod dashboard;
 mod detail;
 mod extra;
 mod graph;
+mod inbox;
 mod landscape;
 mod moon;
 mod paint;
@@ -32,6 +33,7 @@ enum Page {
     Graph,
     Activity,
     Settings,
+    Notifications,
     Detail,
 }
 #[derive(PartialEq, Eq, Clone, Copy, Debug, Hash)]
@@ -60,6 +62,7 @@ struct App {
     current_branches: Arc<Vec<Branch>>,
     work: Workers,
     updates: update::Updater,
+    inbox: inbox::Inbox,
     logo: TextureHandle,
     landscape: TextureHandle,
     page: Page,
@@ -163,11 +166,9 @@ impl App {
         } else {
             (!prefs.onboarded).then(|| account::Picker::load(&work))
         };
-        let logo = ctx.load_texture(
-            "moon",
-            ColorImage::from_rgba_unmultiplied([128, 128], &moon::pixels(128)),
-            TextureOptions::LINEAR,
-        );
+        let mut inbox = inbox::Inbox::default();
+        inbox.seed(&prefs, &snap);
+        let logo = Self::load_logo(ctx);
         Self {
             accounts,
             write_enabled: false,
@@ -194,6 +195,7 @@ impl App {
             dialog: None,
             running: None,
             updates: Default::default(),
+            inbox,
             confirm_exit: false,
             failed_job: None,
             tracked: None,
@@ -247,7 +249,8 @@ impl App {
         let _ = self.work.disk.send(Task::Scan(self.prefs.roots.clone()));
     }
     fn refresh_local(&mut self) {
-        self.rescan = Instant::now() + Duration::from_secs(300);
+        self.rescan =
+            Instant::now() + Duration::from_secs(if self.inbox.sleeping { 900 } else { 300 });
         if !self.scanning {
             let _ = self.work.disk.send(Task::Refresh(
                 self.snap.locals.iter().map(|l| l.path.clone()).collect(),
@@ -273,12 +276,33 @@ impl App {
         if matches!(self.page, Page::Detail | Page::Graph) {
             if let Some(r) = self.repos.iter().find(|r| r.key == self.selection) {
                 self.copy = self.copy.min(r.copies.len().saturating_sub(1));
-                self.compare();
+                if !self.inbox.sleeping {
+                    self.compare();
+                }
             } else {
                 self.page = Page::Home;
             }
         }
         self.save();
+    }
+    fn local_refresh(&mut self, mut local: Local, refs_only: bool) -> bool {
+        let Some(old) = self.snap.locals.iter_mut().find(|l| l.path == local.path) else {
+            return false;
+        };
+        if refs_only {
+            local.modified = old.modified;
+        }
+        if *old == local {
+            return false;
+        }
+        self.inbox
+            .local_change(&self.prefs, &self.snap.remotes, old, &local);
+        let renamed = old.origin != local.origin;
+        *old = local;
+        if renamed {
+            self.inbox.restrict(&self.prefs, &self.snap);
+        }
+        true
     }
     fn tick(&mut self, ctx: &Context) {
         let now = Instant::now();
@@ -291,6 +315,7 @@ impl App {
         if !self.busy
             && self.accounts.is_none()
             && !self.focusing
+            && !self.inbox.sleeping
             && !self.prefs.offline
             && self.warning.is_empty()
             && matches!(self.page, Page::Detail | Page::Graph)
@@ -380,10 +405,19 @@ impl App {
                                 self.explorer = Default::default();
                             }
                             self.prefs.account = login.clone();
-                            self.snap.replace_remote(login, remotes);
+                            self.inbox.replace_remote(
+                                &self.prefs,
+                                &mut self.snap,
+                                login,
+                                remotes,
+                                chosen.is_some(),
+                            );
                             self.warning.clear();
                             changed = true;
-                            if self.page == Page::Detail && self.tab == Tab::Checks {
+                            if !self.inbox.sleeping
+                                && self.page == Page::Detail
+                                && self.tab == Tab::Checks
+                            {
                                 self.load_checks();
                             }
                         }
@@ -409,7 +443,14 @@ impl App {
                                 let mut updated = self.snap.remotes.clone();
                                 updated[i] = next;
                                 let last_full = self.snap.synced;
-                                self.snap.replace_remote(self.snap.login.clone(), updated);
+                                let login = self.snap.login.clone();
+                                self.inbox.replace_remote(
+                                    &self.prefs,
+                                    &mut self.snap,
+                                    login,
+                                    updated,
+                                    false,
+                                );
                                 self.snap.synced = last_full;
                                 changed = true;
                             }
@@ -427,20 +468,25 @@ impl App {
                     }
                     self.scanning = false;
                     self.scan_counts = (skipped, missing);
+                    for item in &locals {
+                        if let Some(old) = self.snap.locals.iter().find(|l| l.path == item.path) {
+                            self.inbox
+                                .local_change(&self.prefs, &self.snap.remotes, old, item);
+                        } else {
+                            self.inbox.discovered(&self.prefs, item);
+                        }
+                    }
                     self.snap.locals = locals;
+                    self.inbox.restrict(&self.prefs, &self.snap);
                     changed = true;
                 }
-                Event::Update(local) => {
-                    if let Some(old) = self
-                        .snap
-                        .locals
-                        .iter_mut()
-                        .find(|l| l.path == local.path && **l != local)
-                    {
-                        *old = local;
-                        changed = true;
-                    }
+                Event::Refs(local) => changed |= self.local_refresh(local, true),
+                Event::Update(local) => changed |= self.local_refresh(local, false),
+                Event::Failures(ticket, repo, page) => {
+                    self.inbox
+                        .failures(&self.prefs, &self.snap, ticket, repo, page);
                 }
+                Event::Previews(data) => self.inbox.previews(data),
                 Event::Folder(path) => {
                     if !self.prefs.roots.contains(&path) {
                         self.prefs.roots.push(path);
@@ -521,10 +567,26 @@ impl App {
             self.rebuild();
         }
         // Wake on real deadlines, even after input resets the idle timer.
-        let mut wake = Duration::from_secs(30);
+        let mut wake = Duration::from_secs(if self.inbox.sleeping { 900 } else { 30 });
+        if !self.scanning && !self.prefs.roots.is_empty() {
+            wake = wake.min(self.rescan.saturating_duration_since(now));
+        }
+        if !self.busy
+            && !self.focusing
+            && self.accounts.is_none()
+            && self.warning.is_empty()
+            && let Some(next) = self
+                .inbox
+                .workflows(&self.prefs, &self.snap, &self.work, now)
+        {
+            wake = wake.min(next.saturating_duration_since(now));
+        }
         if !self.busy && self.accounts.is_none() && !self.prefs.offline {
             wake = wake.min(self.due.saturating_duration_since(now));
-            if matches!(self.page, Page::Detail | Page::Graph) && self.next_focus > now {
+            if !self.inbox.sleeping
+                && matches!(self.page, Page::Detail | Page::Graph)
+                && self.next_focus > now
+            {
                 wake = wake.min(self.next_focus - now);
             }
         }
@@ -605,7 +667,7 @@ impl App {
         if !self.prefs.stars.remove(&key) {
             self.prefs.stars.insert(key);
         }
-        self.save();
+        self.alerts_changed();
     }
     fn visible(&self) -> Vec<usize> {
         let q = self.query.trim().to_lowercase();
@@ -640,6 +702,23 @@ impl App {
         ctx.request_repaint();
     }
 
+    fn load_logo(ctx: &Context) -> TextureHandle {
+        ctx.load_texture(
+            "moon",
+            ColorImage::from_rgba_unmultiplied([128, 128], &moon::pixels(128)),
+            TextureOptions::LINEAR,
+        )
+    }
+
+    fn has_modal(&self) -> bool {
+        self.updates.modal()
+            || self.confirm_exit
+            || self.dialog.is_some()
+            || self.failed_job.is_some()
+            || self.explorer.inspector.is_some()
+            || self.explorer.branch_menu
+    }
+
     fn render(&mut self, ctx: &Context) {
         // Use the same language for an entire frame, including overlays.
         if let Some(language) = self.prefs.language
@@ -658,12 +737,7 @@ impl App {
             self.probe(ctx);
             return;
         }
-        let modal = self.updates.modal()
-            || self.confirm_exit
-            || self.dialog.is_some()
-            || self.failed_job.is_some()
-            || self.explorer.inspector.is_some()
-            || self.explorer.branch_menu;
+        let modal = self.has_modal();
         if !modal
             && self.new_branch.is_none()
             && ctx.input_mut(|i| i.consume_key(Modifiers::CTRL, Key::B))
@@ -681,6 +755,8 @@ impl App {
                 if self.tab != Tab::History || !self.explorer.escape_find(ctx) {
                     self.back_from_detail();
                 }
+            } else if self.page == Page::Notifications {
+                self.page = Page::Settings;
             } else if self.page == Page::Graph {
                 if !self.explorer.escape_find(ctx) {
                     self.leave_graph();
@@ -766,6 +842,7 @@ impl App {
                     Page::Home => self.home(ui, r),
                     Page::Detail => self.detail(ui, r),
                     Page::Settings => self.settings(ui, r),
+                    Page::Notifications => self.notification_settings(ui, r),
                     Page::GraphIndex => self.graph_index(ui, r),
                     Page::Graph => self.graph_view(ui, r),
                     Page::Activity => self.activity(ui, r),

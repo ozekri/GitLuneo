@@ -52,6 +52,15 @@ impl Updater {
     pub fn banner(&self) -> bool {
         self.offer.is_some() && !self.later
     }
+    pub(crate) fn version(&self) -> Option<&str> {
+        self.offer.as_ref().map(|o| o.tag.as_str())
+    }
+    pub(crate) fn show_offer(&mut self) {
+        if self.offer.is_some() && self.rx.is_none() {
+            self.phase = Phase::Idle;
+            self.visible = true;
+        }
+    }
     pub fn closing(&self) -> bool {
         matches!(self.phase, Phase::Closing)
     }
@@ -327,6 +336,7 @@ impl App {
         let auto =
             self.prefs.onboarded && self.accounts.is_none() && self.auto_updates() && !cfg!(test);
         self.updates.tick(ctx, auto, self.running.is_none());
+        self.inbox.release(&self.prefs, self.updates.version());
     }
     pub(crate) fn update_dialog(&mut self, ctx: &Context) {
         self.updates.show(ctx, self.running.is_none());
@@ -384,7 +394,7 @@ impl App {
 impl Updater {
     pub fn preview(&mut self, step: u8) {
         self.offer = Some(Offer {
-            tag: "v0.4.4".into(),
+            tag: "v0.5.1".into(),
             size: 4_950_000,
             hash: [0; 32],
             document: vec![],

@@ -143,7 +143,7 @@ impl App {
         if resp.clicked() {
             self.page = Page::Settings;
         }
-        let active = self.page == Page::Settings;
+        let active = matches!(self.page, Page::Settings | Page::Notifications);
         surface(ui, &resp, settings, active, SIDE);
         let color = if active { ACCENT } else { MUTED };
         icon(ui, pos2(34., settings.center().y), ic::GEAR_SIX, 20., color);
@@ -215,7 +215,8 @@ impl App {
         let gap = if r.width() > 900. { 32. } else { 22. };
         let right = r.right() - gap;
         let sync = rect(right - if home { 235. } else { 36. }, 17., 36., 36.);
-        let fields = sync.left() - r.left() - gap;
+        let bell = sync.translate(vec2(-42., 0.));
+        let fields = bell.left() - r.left() - gap;
         let show_time = fields > 555.;
         let search = rect(
             r.left() + gap,
@@ -304,6 +305,37 @@ impl App {
             self.refresh_local();
             self.sync();
         }
+        let unread = self.inbox.unread();
+        let symbol = if unread > 0 {
+            ic::BELL_RINGING
+        } else {
+            ic::BELL
+        };
+        let help = match unread {
+            0 => tr!("Mini dashboard", "Mini-tableau de bord").to_owned(),
+            1 => tr!(
+                "Mini dashboard   1 unread",
+                "Mini-tableau de bord   1 notification non lue"
+            )
+            .to_owned(),
+            _ => tr_format!(
+                "Mini dashboard   {unread} unread",
+                "Mini-tableau de bord   {unread} notifications non lues"
+            ),
+        };
+        if unread > 0 {
+            fill(ui, bell, 8., TINT);
+        }
+        if tool(
+            ui,
+            bell,
+            "mini",
+            symbol,
+            &help,
+            if unread > 0 { ACCENT } else { MUTED },
+        ) {
+            self.inbox.open_mini = true;
+        }
         let label = if self.prefs.offline && self.snap.login.is_empty() {
             tr!("Local mode", "Mode local").to_owned()
         } else if self.prefs.offline {
@@ -321,7 +353,7 @@ impl App {
         };
         if show_time {
             ui.painter().text(
-                sync.left_center() - vec2(6., 0.),
+                bell.left_center() - vec2(6., 0.),
                 Align2::RIGHT_CENTER,
                 label,
                 font(12.5, false),

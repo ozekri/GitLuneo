@@ -16,8 +16,8 @@
 <p align="center">
   Choisis <strong>Français</strong> dès l’accueil ou dans <strong>Settings</strong>.<br>
   Connecte-toi avec Git Credential Manager. GitLuneo démarre en lecture seule. <a href="docs/FR.md#comptes-et-confidentialité">Confidentialité</a><br>
-  Compare tes branches locales et distantes.<br>
-  Clique sur une branche pour suivre ses commits et repérer les fusions.
+  Compare tes branches et suis leurs commits jusqu’à la fusion.<br>
+  La cloche ouvre le <a href="assets/mini-fr.png">mini-tableau de bord</a>. Choisis tes alertes dans <strong>Réglages → Notifications</strong>.
 </p>
 
 <p align="center">

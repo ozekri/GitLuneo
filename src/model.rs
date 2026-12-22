@@ -22,6 +22,41 @@ pub struct Settings {
     pub editor: crate::editor::Editor,
     pub compact: bool,
     pub auto_updates: Option<bool>,
+    pub alerts: Alerts,
+}
+
+/// Settings only. Notification bodies and unread flags never go to disk.
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
+#[serde(default)]
+pub struct Alerts {
+    pub keep_running: bool,
+    pub desktop: bool,
+    pub details: bool,
+    pub favorites_only: bool,
+    pub pushes: bool,
+    pub branches: bool,
+    pub local: bool,
+    pub pulls: bool,
+    pub failures: bool,
+    pub releases: bool,
+}
+
+impl Default for Alerts {
+    fn default() -> Self {
+        Self {
+            keep_running: false,
+            desktop: true,
+            details: false,
+            favorites_only: false,
+            pushes: true,
+            branches: true,
+            local: true,
+            pulls: true,
+            // Only Actions requires additional background HTTP requests.
+            failures: false,
+            releases: true,
+        }
+    }
 }
 
 #[derive(Clone, Default, Debug, PartialEq, Serialize, Deserialize)]
@@ -36,6 +71,9 @@ pub struct Remote {
     pub default_branch: String,
     pub pushed: i64,
     pub prs: u32,
+    /// None means an older snapshot without a PR baseline.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub recent_pulls: Option<Vec<u64>>,
     pub heads: BTreeMap<String, String>,
 }
 
@@ -74,8 +112,10 @@ pub struct Change {
 }
 
 impl Snapshot {
-    pub fn replace_remote(&mut self, login: String, remotes: Vec<Remote>) {
+    /// Returns the number of new events prepended, without relying on clock resolution.
+    pub fn replace_remote(&mut self, login: String, remotes: Vec<Remote>) -> usize {
         let at = now();
+        let mut added = 0;
         if self.login != login {
             self.changes.clear();
         } else if self.synced != 0 {
@@ -110,14 +150,17 @@ impl Snapshot {
                     push("", "repository_added");
                 }
             }
+            added = changes.len().min(500);
+            let visible: HashSet<_> = remotes.iter().map(|r| r.full.as_str()).collect();
             changes.append(&mut self.changes);
-            changes.retain(|c| remotes.iter().any(|r| r.full == c.full));
+            changes.retain(|c| visible.contains(c.full.as_str()));
             changes.truncate(500);
             self.changes = changes;
         }
         self.login = login;
         self.synced = at;
         self.remotes = remotes;
+        added
     }
 }
 
@@ -252,6 +295,15 @@ impl Repo {
     }
 }
 
+impl Local {
+    pub fn key(&self) -> String {
+        self.origin
+            .as_ref()
+            .map(|s| s.to_ascii_lowercase())
+            .unwrap_or_else(|| format!("file:{}", self.path.display()))
+    }
+}
+
 pub fn merge(snapshot: &Snapshot) -> Vec<Repo> {
     let mut repos = BTreeMap::new();
     for r in &snapshot.remotes {
@@ -270,11 +322,7 @@ pub fn merge(snapshot: &Snapshot) -> Vec<Repo> {
         );
     }
     for l in &snapshot.locals {
-        let key = l
-            .origin
-            .as_ref()
-            .map(|s| s.to_ascii_lowercase())
-            .unwrap_or_else(|| format!("file:{}", l.path.display()));
+        let key = l.key();
         let repo = repos.entry(key.clone()).or_insert_with(|| Repo {
             key,
             name: l

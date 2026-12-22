@@ -16,6 +16,7 @@
 <p align="center">
   Sign in with Git Credential Manager. GitLuneo starts in read-only mode. <a href="PRIVACY.md">Privacy</a><br>
   Compare local and remote branches. Select a branch to trace its commits and merges.<br>
+  Click the bell to open the <a href="assets/mini.png">mini dashboard</a>. Choose alerts in <strong>Settings → Notifications</strong>.<br>
   Switch between English and French on the welcome screen or in <strong>Settings</strong>.
 </p>
 

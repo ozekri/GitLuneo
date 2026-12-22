@@ -105,7 +105,7 @@ fn count(sign: char, n: u64) -> String {
     }
 }
 
-pub(super) fn paint(ui: &Ui, p: Pos2, stats: LineStats, lit: bool) {
+pub(crate) fn paint(ui: &Ui, p: Pos2, stats: LineStats, lit: bool) {
     if let LineStats::Known { added, removed } = stats {
         for (x, sign, n, color) in [(p.x - 4., '+', added, MINT), (p.x + 43., '−', removed, RED)]
         {

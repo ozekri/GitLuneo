@@ -268,6 +268,7 @@ impl App {
     // One active GitHub cache per Windows user. No inactive account's
     // history, favorites or repository list survives a change of identity.
     pub(super) fn clear_remote(&mut self) {
+        self.inbox.reset();
         self.work.loader.cancel();
         self.write_enabled = false;
         self.prefs.account.clear();

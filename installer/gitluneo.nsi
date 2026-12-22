@@ -45,6 +45,8 @@ LangString RepairGit ${LANG_FRENCH} "Git est installé sans Git Credential Manag
 LangString RepairGit ${LANG_ENGLISH} "Git was found without Git Credential Manager. Install the official Git for Windows package for GitHub sign-in?"
 LangString DesktopOption ${LANG_FRENCH} "Raccourci sur le bureau"
 LangString DesktopOption ${LANG_ENGLISH} "Desktop shortcut"
+LangString CloseApp ${LANG_ENGLISH} "Quit GitLuneo before continuing. If the moon is near the Windows clock, right-click it and choose Quit GitLuneo."
+LangString CloseApp ${LANG_FRENCH} "Quitte GitLuneo avant de continuer. Si la lune apparaît près de l’heure Windows, fais un clic droit dessus et choisis Quitter GitLuneo."
 
 !define PS '"$WINDIR\Sysnative\WindowsPowerShell\v1.0\powershell.exe" -NoLogo -NoProfile -NonInteractive -ExecutionPolicy RemoteSigned -File "$PLUGINSDIR\git.ps1"'
 
@@ -65,6 +67,19 @@ SectionEnd
 Section "GitLuneo" SEC_MAIN
   SectionIn RO
   SetOutPath "$INSTDIR"
+  ; Closing a window may leave a running copy in the notification area.
+  IfFileExists "$INSTDIR\GitLuneo.exe" check_running install_files
+  check_running:
+    ClearErrors
+    FileOpen $0 "$INSTDIR\GitLuneo.exe" a
+    IfErrors still_running
+    FileClose $0
+    Goto install_files
+  still_running:
+    MessageBox MB_RETRYCANCEL|MB_ICONEXCLAMATION "$(CloseApp)" /SD IDCANCEL IDRETRY check_running
+    SetErrorLevel 1
+    Abort
+  install_files:
   SetOverwrite on
   File "${PAYLOAD}\GitLuneo.exe"
   File "${PAYLOAD}\LICENSE.txt"
@@ -127,7 +142,7 @@ Section "Uninstall"
   ClearErrors
   Delete "$INSTDIR\GitLuneo.exe"
   IfErrors 0 +4
-    MessageBox MB_OK|MB_ICONSTOP "Close GitLuneo before uninstalling." /SD IDOK
+    MessageBox MB_OK|MB_ICONSTOP "$(CloseApp)" /SD IDOK
     SetErrorLevel 1
     Abort
   Delete "$INSTDIR\LICENSE.txt"

@@ -21,10 +21,19 @@ pub enum Request {
     Sync(String),
     Focus(String),
     Checks(String),
+    Failures {
+        account: String,
+        repo: String,
+        etag: Option<String>,
+        ticket: u64,
+    },
+    Previews(String, Vec<github::Preview>),
     Reset,
 }
 pub enum Task {
     Notified,
+    Background(bool),
+    Preview(Vec<(u64, PathBuf, String)>),
     Scan(Vec<PathBuf>),
     Refresh(Vec<PathBuf>),
     Compare(String, PathBuf, Vec<(String, String, String)>),
@@ -37,12 +46,15 @@ pub enum Event {
     Focus(String, Result<Remote, String>),
     Scan(Vec<PathBuf>, Vec<Local>, usize, usize),
     Update(Local),
+    Refs(Local),
     Delta(String, HashMap<String, State>),
     Created(Result<String, String>),
     HistoryPart(u64, crate::history::Piece),
     HistoryDone(u64, Option<String>),
     Operation(Outcome),
     Checks(String, Result<Checks, String>),
+    Failures(u64, String, Result<Option<github::FailurePage>, ()>),
+    Previews(Vec<(u64, LineStats)>),
     Folder(PathBuf),
     Error(String),
 }
@@ -208,6 +220,36 @@ fn network(net: Receiver<Request>, out: Port, session: Session) {
                     .and_then(|client| client.focused(&repo));
                 out.send(Event::Focus(repo, res.map_err(|e| e.to_string())));
             }
+            Request::Failures {
+                account,
+                repo,
+                etag,
+                ticket,
+            } => {
+                let page = if account == user && !user.is_empty() {
+                    session
+                        .connect(&user)
+                        .and_then(|client| client.failed_runs(&repo, etag.as_deref()))
+                        .map_err(|_| ())
+                } else {
+                    Err(())
+                };
+                out.send(Event::Failures(ticket, repo, page));
+            }
+            Request::Previews(account, rows) => {
+                let data = if account == user && !user.is_empty() {
+                    session
+                        .connect(&user)
+                        .and_then(|client| client.previews(&rows))
+                        .ok()
+                } else {
+                    None
+                };
+                out.send(Event::Previews(github::alerts::preview_results(
+                    &rows,
+                    data.as_ref(),
+                )));
+            }
             Request::Checks(repo) => {
                 let res = session.connect(&user).map(|client| client.checks(&repo));
                 out.send(Event::Checks(repo, res.map_err(|e| e.to_string())));
@@ -290,6 +332,63 @@ fn watched_refs_take_precedence_over_generated_folder_names() {
         assert!(!ignored_event(Path::new(relevant)), "{relevant}");
     }
 }
+/// In the tray, watch just HEAD, packed refs and loose refs. Watching entire
+/// worktrees (especially build output) causes needless Windows wake-ups.
+type Watches = HashMap<PathBuf, Vec<PathBuf>>;
+
+fn watch_targets(root: &std::path::Path, sleeping: bool) -> Vec<(PathBuf, RecursiveMode)> {
+    use RecursiveMode::{NonRecursive, Recursive};
+    if !sleeping {
+        return vec![(root.to_owned(), Recursive)];
+    }
+    let Ok(repo) = git2::Repository::open(root) else {
+        return vec![];
+    };
+    let common = repo.commondir();
+    let mut dirs = vec![
+        (common.to_owned(), NonRecursive),
+        (common.join("refs"), Recursive),
+    ];
+    if repo.path() != common {
+        dirs.push((repo.path().to_owned(), NonRecursive));
+    }
+    dirs
+}
+
+fn watch(
+    watcher: Option<&mut notify::RecommendedWatcher>,
+    watched: &mut Watches,
+    roots: &HashSet<PathBuf>,
+    sleeping: bool,
+) -> usize {
+    let Some(w) = watcher else { return roots.len() };
+    for dir in watched.keys() {
+        let _ = w.unwatch(dir);
+    }
+    watched.clear();
+    let mut missing = 0;
+    for root in roots {
+        let dirs = watch_targets(root, sleeping);
+        let mut complete = !dirs.is_empty();
+        for (dir, mode) in dirs {
+            if !watched.contains_key(&dir) && w.watch(&dir, mode).is_err() {
+                complete = false;
+                continue;
+            }
+            watched.entry(dir).or_default().push(root.clone());
+        }
+        missing += usize::from(!complete);
+    }
+    missing
+}
+
+fn relevant_in_tray(path: &std::path::Path) -> bool {
+    matches!(
+        path.file_name().and_then(|name| name.to_str()),
+        Some("HEAD" | "packed-refs" | "config" | "config.worktree")
+    ) || path.ancestors().any(|dir| dir.ends_with("refs"))
+}
+
 fn files(rx: Receiver<Task>, out: Port, wake: Weak<Sender<Task>>) {
     // A build can generate thousands of file events per second. Bound the queue
     // and invalidate the watched set once if the queue ever overflows.
@@ -298,13 +397,17 @@ fn files(rx: Receiver<Task>, out: Port, wake: Weak<Sender<Task>>) {
     let full = overflow.clone();
     let pending = Arc::new(AtomicBool::new(false));
     let queued = pending.clone();
+    let tray = Arc::new(AtomicBool::new(false));
+    let quiet = tray.clone();
     let mut watcher = notify::recommended_watcher(move |event: notify::Result<notify::Event>| {
         let mut changed = false;
         if let Ok(e) = event
             && !matches!(e.kind, notify::EventKind::Access(_))
         {
             for path in e.paths {
-                if ignored_event(&path) {
+                if (quiet.load(Ordering::Relaxed) && !relevant_in_tray(&path))
+                    || ignored_event(&path)
+                {
                     continue;
                 }
                 changed = true;
@@ -324,7 +427,9 @@ fn files(rx: Receiver<Task>, out: Port, wake: Weak<Sender<Task>>) {
         }
     })
     .ok();
-    let mut watched = HashSet::<PathBuf>::new();
+    let mut roots_seen = HashSet::<PathBuf>::new();
+    let mut watched = Watches::new();
+    let mut sleeping = false;
     let mut dirty = HashSet::<PathBuf>::new();
     let cooldown = Duration::from_millis(420);
     let mut last = Instant::now();
@@ -336,6 +441,15 @@ fn files(rx: Receiver<Task>, out: Port, wake: Weak<Sender<Task>>) {
         };
         match task {
             Ok(Task::Notified) => pending.store(false, Ordering::Release),
+            Ok(Task::Background(value)) => {
+                if sleeping != value {
+                    sleeping = value;
+                    tray.store(sleeping, Ordering::Relaxed);
+                    watch(watcher.as_mut(), &mut watched, &roots_seen, sleeping);
+                    // Reconcile changes during the short interval between watches.
+                    dirty.extend(roots_seen.iter().cloned());
+                }
+            }
             Ok(Task::Refresh(paths)) => {
                 dirty.extend(paths);
             }
@@ -349,23 +463,21 @@ fn files(rx: Receiver<Task>, out: Port, wake: Weak<Sender<Task>>) {
                         Err(_) => errors += 1,
                     }
                 }
-                let targets: HashSet<_> = entries.iter().map(|l| l.path.clone()).collect();
-                if let Some(w) = &mut watcher {
-                    for old in watched.difference(&targets) {
-                        let _ = w.unwatch(old);
-                    }
-                    watched.retain(|p| targets.contains(p));
-                    for target in targets {
-                        if !watched.contains(&target)
-                            && w.watch(&target, RecursiveMode::Recursive).is_ok()
-                        {
-                            watched.insert(target);
-                        }
-                    }
-                }
+                roots_seen = entries.iter().map(|l| l.path.clone()).collect();
+                let missing = watch(watcher.as_mut(), &mut watched, &roots_seen, sleeping);
                 dirty.clear();
-                let missing = entries.len().saturating_sub(watched.len());
                 out.send(Event::Scan(roots, entries, errors + skipped, missing));
+            }
+            Ok(Task::Preview(items)) => {
+                let mut results = Vec::new();
+                for (id, path, hash) in items {
+                    let stats = git2::Repository::open(path)
+                        .ok()
+                        .and_then(|repo| local::line_stats(&repo, &hash).ok())
+                        .unwrap_or(LineStats::Unavailable);
+                    results.push((id, stats));
+                }
+                out.send(Event::Previews(results));
             }
             Ok(Task::Compare(key, path, pairs)) => {
                 if let Ok(delta) = local::compare(&path, &pairs) {
@@ -382,21 +494,21 @@ fn files(rx: Receiver<Task>, out: Port, wake: Weak<Sender<Task>>) {
             Err(mpsc::RecvTimeoutError::Timeout) => (),
         }
         if overflow.swap(false, Ordering::AcqRel) {
-            dirty.extend(watched.iter().cloned());
+            dirty.extend(roots_seen.iter().cloned());
         }
         for path in events.try_iter().take(1024) {
-            if let Some(root) = watched
-                .iter()
-                .filter(|r| path.starts_with(r))
-                .max_by_key(|r| r.as_os_str().len())
-            {
-                dirty.insert(root.clone());
+            if let Some(roots) = path.ancestors().find_map(|dir| watched.get(dir)) {
+                dirty.extend(roots.iter().cloned());
             }
         }
         if !dirty.is_empty() && last.elapsed() >= cooldown {
             for path in dirty.drain() {
-                if let Ok(data) = local::inspect(&path) {
-                    out.send(Event::Update(data));
+                if let Ok(data) = local::inspect_git(&path, !sleeping) {
+                    out.send(if sleeping {
+                        Event::Refs(data)
+                    } else {
+                        Event::Update(data)
+                    });
                 }
             }
             last = Instant::now();

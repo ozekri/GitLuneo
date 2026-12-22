@@ -21,7 +21,7 @@ and private repositories, workflows and gists. Read-only mode is a local
 limit in GitLuneo. To enable remote writes, go to Settings > Privacy and
 access, select Read and write and click Save access settings.
 
-Reconnect the same account after upgrading to keep your favorites.
+If upgrading from before 0.4.4, reconnect your account to keep favorites.
 Remove obsolete GitLuneo tokens at https://github.com/settings/personal-access-tokens.
 Use Settings > GitHub account to switch accounts or sign out. This clears
 the active GitHub cache and favorites. Settings > Revoke access also opens
@@ -33,9 +33,15 @@ edition does not need installation and uses this same Windows profile.
 To clear the cache and settings, choose Settings > Clear my data.
 This does not delete your projects. Uninstallation keeps the cache.
 
+Click the bell or the moon near the Windows clock for recent activity.
+Choose events, favorites and Windows alerts in Settings > Notifications.
+The moon turns gold for unread events. Double-click it to open GitLuneo.
+To stay in the tray, enable Keep running when closed. To stop the app,
+right-click the moon and select Quit GitLuneo.
+
 Go to Settings > Check for updates to check for stable releases.
 Choose Update and restart to download, verify and restart.
 Keep all four files together in a writable folder. Automatic checks are
 optional and run only while the app is open. Local mode defaults to off.
-For manual upgrades, close GitLuneo and run the new installer or extract
+For manual upgrades, quit GitLuneo and run the new installer or extract
 the complete portable archive. Only download from the official releases.

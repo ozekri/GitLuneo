@@ -37,3 +37,23 @@ pub fn pixels(n: usize) -> Vec<u8> {
     }
     image
 }
+
+/// One 32-bit Windows icon resource, shared by the .exe and the tray.
+pub fn icon(n: usize, unread: bool) -> Vec<u8> {
+    let len = 40 + n * n * 4 + n.div_ceil(32) * 4 * n;
+    let mut image = Vec::with_capacity(len);
+    for x in [40, n as u32, 2 * n as u32, 0x200001, 0, 0, 0, 0, 0, 0] {
+        image.extend(x.to_le_bytes());
+    }
+    for line in pixels(n).chunks_exact(n * 4).rev() {
+        for p in line.as_chunks::<4>().0 {
+            if unread {
+                image.extend([p[0] / 2, p[1].saturating_sub(32), 255, p[3]]);
+            } else {
+                image.extend([p[2], p[1], p[0], p[3]]);
+            }
+        }
+    }
+    image.resize(len, 0);
+    image
+}

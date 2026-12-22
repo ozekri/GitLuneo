@@ -8,29 +8,10 @@ fn main() {
     }
     let n = 128usize;
     let mut ico = vec![0, 0, 1, 0, 1, 0, n as u8, n as u8, 0, 0, 1, 0, 32, 0];
-    let len = (40 + n * n * 4 + n * n / 8) as u32;
-    for x in [
-        len,
-        22,
-        40,
-        n as u32,
-        2 * n as u32,
-        0x200001,
-        0,
-        0,
-        0,
-        0,
-        0,
-        0,
-    ] {
-        ico.extend(x.to_le_bytes());
-    }
-    for line in moon::pixels(n).chunks_exact(n * 4).rev() {
-        for p in line.as_chunks::<4>().0 {
-            ico.extend([p[2], p[1], p[0], p[3]]);
-        }
-    }
-    ico.resize(22 + len as usize, 0);
+    let image = moon::icon(n, false);
+    ico.extend((image.len() as u32).to_le_bytes());
+    ico.extend(22u32.to_le_bytes());
+    ico.extend(image);
     let path = std::path::PathBuf::from(std::env::var_os("OUT_DIR").unwrap()).join("lune.ico");
     std::fs::write(&path, ico).unwrap();
     let mut rc = winresource::WindowsResource::new();

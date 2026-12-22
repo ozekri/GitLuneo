@@ -1,8 +1,12 @@
 //! Windows renderer. Keep the device and the UI on the event-loop thread.
 //! Workers wake the loop by posting a deadline; an idle window never polls.
-use super::{App, moon};
+mod popup;
+mod shell;
+use super::{App, Page, inbox::Mini, moon};
 use anyhow::{Context, Result, bail};
-use std::time::Instant;
+use popup::Popup;
+use shell::Command;
+use std::time::{Duration, Instant};
 use windows::{
     Win32::{
         Foundation::{HMODULE, HWND},
@@ -20,9 +24,17 @@ use winit::{
     dpi::{LogicalSize, PhysicalPosition, PhysicalSize},
     event::WindowEvent,
     event_loop::{ActiveEventLoop, ControlFlow, EventLoop, EventLoopProxy},
+    platform::windows::WindowAttributesExtWindows,
     raw_window_handle::{HasWindowHandle, RawWindowHandle},
     window::{Icon, Theme, Window, WindowId},
 };
+
+#[derive(Clone, Copy, Debug)]
+enum Wake {
+    Main(Instant),
+    Popup(Instant),
+    Shell(Command),
+}
 
 struct Display {
     device: ID3D11Device,
@@ -234,7 +246,9 @@ impl Bootstrap {
 }
 
 struct Desktop {
-    display: Display,
+    tray: Option<shell::Tray>,
+    hidden: bool,
+    display: Option<Display>,
     bootstrap: Option<Bootstrap>,
     input: egui_winit::State,
     app: App,
@@ -243,12 +257,13 @@ struct Desktop {
     window: Window,
 }
 impl Desktop {
-    fn new(events: &ActiveEventLoop, proxy: EventLoopProxy<Instant>) -> Result<Self> {
+    fn new(events: &ActiveEventLoop, proxy: EventLoopProxy<Wake>) -> Result<Self> {
         // Font loading, the SQLite snapshot and device creation are independent.
         let ctx = egui::Context::default();
+        let main_proxy = proxy.clone();
         ctx.set_request_repaint_callback(move |request| {
             if let Some(t) = Instant::now().checked_add(request.delay) {
-                let _ = proxy.send_event(t);
+                let _ = main_proxy.send_event(Wake::Main(t));
             }
         });
         let app_ctx = ctx.clone();
@@ -273,6 +288,7 @@ impl Desktop {
         let mut attrs = Window::default_attributes()
             .with_visible(false)
             .with_title("GitLuneo")
+            .with_class_name(shell::class_name())
             .with_min_inner_size(LogicalSize::new(940., 640.))
             .with_inner_size(LogicalSize::new(1250., 810.))
             .with_theme(Some(Theme::Dark))
@@ -328,8 +344,11 @@ impl Desktop {
         ))?;
         #[cfg(feature = "qa")]
         crate::qa::mark("ready");
+        let tray = shell::Tray::new(&window, proxy);
         Ok(Self {
-            display,
+            tray,
+            hidden: false,
+            display: Some(display),
             input,
             app,
             ctx,
@@ -338,10 +357,64 @@ impl Desktop {
             bootstrap,
         })
     }
+    fn sleep(&mut self) {
+        self.app.set_background(true);
+        self.bootstrap = None;
+        self.display = None;
+        self.ctx.request_repaint();
+    }
+
+    fn hide(&mut self) {
+        if self.app.inbox.tray_available {
+            self.hidden = true;
+            self.window.set_visible(false);
+            self.sleep();
+        }
+    }
+
+    fn restore(&mut self) {
+        self.app.set_background(false);
+        if self.hidden {
+            self.hidden = false;
+            self.window.set_visible(true);
+        }
+        if self.window.is_minimized() == Some(true) {
+            self.window.set_minimized(false);
+        }
+        shell::foreground(&self.window);
+        self.window.request_redraw();
+    }
+
+    // Consume worker messages and schedule the next deadline. No view tree,
+    // rendering, animation or DXGI device is needed while the window sleeps.
+    fn background(&mut self, events: &ActiveEventLoop) -> Option<Instant> {
+        let input = egui::RawInput {
+            focused: false,
+            ..Default::default()
+        };
+        let out = self.ctx.run(input, |ctx| {
+            self.app.tick(ctx);
+            self.app.update_tick(ctx);
+        });
+        if self.app.updates.closing() {
+            events.exit();
+        }
+        let view = out.viewport_output.get(&egui::ViewportId::ROOT)?;
+        Instant::now().checked_add(view.repaint_delay)
+    }
+
     fn paint(&mut self, events: &ActiveEventLoop) -> Result<Option<Instant>> {
         let win = &self.window;
         if win.inner_size().width == 0 || win.inner_size().height == 0 {
             return Ok(None);
+        }
+        let restoring = self.display.is_none();
+        if restoring {
+            let attach = |driver| Display::attach(win, Display::device(driver)?);
+            self.display =
+                Some(attach(D3D_DRIVER_TYPE_HARDWARE).or_else(|_| attach(D3D_DRIVER_TYPE_WARP))?);
+            self.app.logo = App::load_logo(&self.ctx);
+            self.app.landscape = crate::landscape::create(&self.ctx);
         }
         let mut raw = self.input.take_egui_input(win);
         egui_winit::update_viewport_info(
@@ -356,17 +429,34 @@ impl Desktop {
             crate::qa::mark("first layout");
         }
         let (mut graphics, platform, viewports) = egui_directx11::split_output(out);
+        if restoring {
+            // A fresh device needs the entire atlas, not just this frame's delta.
+            let delta = &mut graphics.textures_delta.set;
+            let atlas = egui::TextureId::default();
+            delta.retain(|(id, _)| *id != atlas);
+            delta.insert(
+                0,
+                (
+                    atlas,
+                    egui::epaint::ImageDelta::full(
+                        self.ctx.fonts(|f| f.image()),
+                        egui::TextureOptions::LINEAR,
+                    ),
+                ),
+            );
+        }
         if let Some(first) = &mut self.bootstrap {
             let (display, done) = first.poll(win, &mut graphics.textures_delta);
             if let Some(gpu) = display {
-                self.display = gpu;
+                self.display = Some(gpu);
             }
             if done {
                 self.bootstrap = None;
             }
         }
         self.input.handle_platform_output(win, platform);
-        self.display.render(win, &self.ctx, graphics)?;
+        let display = self.display.as_mut().expect("display ready");
+        display.render(win, &self.ctx, graphics)?;
         let mut next = None;
         if let Some(v) = viewports.get(&egui::ViewportId::ROOT) {
             next = Instant::now().checked_add(v.repaint_delay);
@@ -386,7 +476,7 @@ impl Desktop {
                     }
                     #[cfg(feature = "qa")]
                     egui::ViewportCommand::Screenshot(user_data) => {
-                        let image = self.display.read_pixels()?;
+                        let image = display.read_pixels()?;
                         self.input
                             .egui_input_mut()
                             .events
@@ -403,7 +493,7 @@ impl Desktop {
         }
         // SAFETY: rendering completed on the immediate device context.
         unsafe {
-            self.display.swap.Present(1, DXGI_PRESENT(0)).ok()?;
+            display.swap.Present(1, DXGI_PRESENT(0)).ok()?;
         }
         if !self.shown {
             self.shown = true;
@@ -426,61 +516,337 @@ impl Desktop {
     }
 }
 struct Loop {
+    popup: Option<Popup>,
     desktop: Option<Desktop>,
-    proxy: EventLoopProxy<Instant>,
+    proxy: EventLoopProxy<Wake>,
+    last_double: Option<Instant>,
+    next_popup: Option<Instant>,
     next: Option<Instant>,
     error: Option<anyhow::Error>,
 }
-impl Loop {
-    fn wake_at(&mut self, t: Instant) {
-        self.next = Some(self.next.map_or(t, |n| n.min(t)));
+
+fn schedule(slot: &mut Option<Instant>, t: Instant) {
+    *slot = Some(slot.map_or(t, |n| n.min(t)));
+}
+
+fn gallery() -> bool {
+    #[cfg(feature = "qa")]
+    {
+        std::env::var_os("GITLUNEO_QA").is_some()
+    }
+    #[cfg(not(feature = "qa"))]
+    {
+        false
     }
 }
-impl ApplicationHandler<Instant> for Loop {
+
+impl Loop {
+    fn dismiss(&mut self) {
+        self.popup = None;
+        self.next_popup = None;
+        if let Some(d) = &mut self.desktop {
+            d.app.inbox.popup_open = false;
+        }
+    }
+
+    fn quit(&mut self, events: &ActiveEventLoop) {
+        self.dismiss();
+        let Some(d) = &mut self.desktop else { return };
+        if let Some(flow) = d.app.accounts.as_ref().and_then(|a| a.flow.as_ref()) {
+            flow.cancel();
+        }
+        if d.app.running.is_some() {
+            d.app.confirm_exit = true;
+            d.restore();
+        } else {
+            events.exit();
+        }
+    }
+
+    fn mini(&mut self, events: &ActiveEventLoop, from_bell: bool) {
+        if self.popup.is_some() {
+            // Explorer may report both a mouse-up and NIN_SELECT for one
+            // gesture. A second shell activation must not dismiss the view.
+            if from_bell {
+                self.dismiss();
+            }
+            return;
+        }
+        let Some(d) = &mut self.desktop else { return };
+        if d.app.accounts.is_some() || d.app.has_modal() || d.app.new_branch.is_some() {
+            d.restore();
+            return;
+        }
+        let anchor = if from_bell {
+            shell::cursor()
+        } else {
+            d.tray
+                .as_ref()
+                .map_or_else(shell::cursor, shell::Tray::anchor)
+        };
+        match Popup::new(events, self.proxy.clone(), d, anchor) {
+            Ok(popup) => {
+                d.app.inbox.popup_open = true;
+                self.popup = Some(popup);
+                self.paint_popup();
+            }
+            Err(_) => {
+                d.app.note(
+                    tr!(
+                        "Could not open the mini dashboard.",
+                        "Impossible d’ouvrir le mini-tableau de bord."
+                    )
+                    .into(),
+                );
+                d.restore();
+            }
+        }
+    }
+
+    fn paint_popup(&mut self) {
+        let (Some(popup), Some(d)) = (&mut self.popup, &mut self.desktop) else {
+            return;
+        };
+        let unread = d.app.inbox.unread();
+        let result = popup.paint(&mut d.app);
+        if d.app.inbox.unread() != unread {
+            schedule(&mut self.next, Instant::now());
+        }
+        let action = match result {
+            Ok((next, action)) => {
+                self.next_popup = next;
+                let Some(action) = action else { return };
+                action
+            }
+            Err(_) => Mini::Open,
+        };
+        self.dismiss();
+        if matches!(action, Mini::Close) {
+            return;
+        }
+        let Some(d) = &mut self.desktop else { return };
+        d.restore();
+        if d.app.accounts.is_none() && !d.app.has_modal() {
+            match action {
+                Mini::Settings => d.app.page = Page::Notifications,
+                Mini::Go(id) => d.app.follow_notice(id),
+                _ => {}
+            }
+        }
+    }
+
+    fn command(&mut self, events: &ActiveEventLoop, cmd: Command) {
+        match cmd {
+            Command::Exit => self.quit(events),
+            Command::Context => {
+                self.dismiss();
+                if let Some(d) = &self.desktop
+                    && let Some(tray) = &d.tray
+                    && let Some(item) = tray.menu(d.app.prefs.alerts.desktop)
+                {
+                    self.command(events, item);
+                }
+            }
+            Command::Mini => {
+                if self
+                    .last_double
+                    .is_none_or(|t| t.elapsed() > Duration::from_millis(300))
+                {
+                    self.mini(events, false);
+                }
+            }
+            Command::Open | Command::Double | Command::Settings => {
+                self.dismiss();
+                if cmd == Command::Double {
+                    self.last_double = Some(Instant::now());
+                }
+                if let Some(d) = &mut self.desktop {
+                    if cmd == Command::Settings
+                        && d.app.accounts.is_none()
+                        && !d.app.has_modal()
+                        && d.app.new_branch.is_none()
+                    {
+                        d.app.page = Page::Notifications;
+                    }
+                    d.restore();
+                }
+            }
+            Command::Mute => {
+                if let Some(d) = &mut self.desktop {
+                    d.app.prefs.alerts.desktop = !d.app.prefs.alerts.desktop;
+                    d.app.alerts_changed();
+                    schedule(&mut self.next, Instant::now());
+                }
+            }
+            Command::Restart => {
+                if let Some(tray) = self.desktop.as_mut().and_then(|d| d.tray.as_mut()) {
+                    tray.restart();
+                    schedule(&mut self.next, Instant::now());
+                }
+            }
+        }
+    }
+
+    fn service(&mut self, events: &ActiveEventLoop) {
+        let Some(d) = &mut self.desktop else { return };
+        if gallery() {
+            d.app.inbox.tray_available = true;
+            #[cfg(feature = "qa")]
+            if std::mem::take(&mut d.app.inbox.open_mini) {
+                let mut p = Popup::new(events, self.proxy.clone(), d, shell::cursor()).unwrap();
+                for _ in 0..3 {
+                    p.paint(&mut d.app).unwrap();
+                }
+            }
+            return;
+        }
+        let app = &mut d.app;
+        let old = app.inbox.tray_available;
+        app.inbox.tray_available =
+            app.prefs.onboarded && d.tray.as_mut().is_some_and(|t| t.sync(app.inbox.unread()));
+        if !app.prefs.onboarded
+            && let Some(tray) = &mut d.tray
+        {
+            tray.remove();
+        }
+        let quiet = app.accounts.is_some()
+            || app.inbox.popup_open
+            || (!app.inbox.sleeping && d.window.has_focus());
+        let test = app.inbox.test_alert;
+        if let Some(body) = app.inbox.balloon(&app.prefs, quiet, Instant::now()) {
+            let sent = d.tray.as_ref().is_some_and(|tray| tray.notify(&body));
+            #[cfg(feature = "qa")]
+            crate::qa::mark(if sent {
+                "shell notification accepted"
+            } else {
+                "shell notification failed"
+            });
+            if test {
+                app.note(
+                    if sent {
+                        tr!(
+                            "Test sent. Windows may silence notifications.",
+                            "Test envoyé. Windows peut masquer les notifications."
+                        )
+                    } else {
+                        tr!(
+                            "Windows notifications are unavailable.",
+                            "Les notifications Windows sont indisponibles."
+                        )
+                    }
+                    .into(),
+                );
+                d.window.request_redraw();
+            }
+        }
+        if let Some(at) = app.inbox.pending_at() {
+            schedule(&mut self.next, at);
+        }
+        let open = std::mem::take(&mut app.inbox.open_mini);
+        let hide = std::mem::take(&mut app.inbox.hide);
+        let locked = app.accounts.is_some() || app.has_modal();
+        if old != app.inbox.tray_available && !app.inbox.sleeping {
+            d.window.request_redraw();
+        }
+        if d.hidden && !app.inbox.tray_available {
+            d.restore();
+        } else if hide && !locked {
+            d.hide();
+        }
+        if locked || hide {
+            self.dismiss();
+        } else if open {
+            self.mini(events, true);
+        } else if let Some(popup) = &self.popup {
+            popup.window.request_redraw();
+        }
+    }
+    fn paint(&mut self, events: &ActiveEventLoop) {
+        let Some(d) = &mut self.desktop else { return };
+        self.next = None;
+        if d.app.inbox.sleeping {
+            self.next = d.background(events);
+        } else {
+            match d.paint(events) {
+                Ok(next) => self.next = next,
+                Err(e) => {
+                    self.error = Some(e);
+                    events.exit();
+                    return;
+                }
+            }
+        }
+        self.service(events);
+    }
+}
+impl ApplicationHandler<Wake> for Loop {
     fn resumed(&mut self, events: &ActiveEventLoop) {
         if self.desktop.is_some() {
             return;
         }
-        match Desktop::new(events, self.proxy.clone()).and_then(|mut d| {
-            d.paint(events)?;
-            Ok(d)
-        }) {
-            Ok(d) => self.desktop = Some(d),
+        match Desktop::new(events, self.proxy.clone()) {
+            Ok(d) => {
+                self.desktop = Some(d);
+                self.paint(events);
+            }
             Err(e) => {
                 self.error = Some(e);
                 events.exit();
             }
         }
     }
-    fn user_event(&mut self, _: &ActiveEventLoop, t: Instant) {
-        self.wake_at(t);
+
+    fn user_event(&mut self, events: &ActiveEventLoop, event: Wake) {
+        match event {
+            Wake::Main(t) => schedule(&mut self.next, t),
+            Wake::Popup(t) if self.popup.is_some() => schedule(&mut self.next_popup, t),
+            Wake::Popup(_) => {}
+            Wake::Shell(cmd) => self.command(events, cmd),
+        }
     }
+
     fn window_event(&mut self, events: &ActiveEventLoop, id: WindowId, event: WindowEvent) {
+        if let Some(popup) = self.popup.as_mut().filter(|p| p.window.id() == id) {
+            if popup.event(&event) {
+                self.dismiss();
+            } else if matches!(event, WindowEvent::RedrawRequested) {
+                self.paint_popup();
+            }
+            return;
+        }
         let Some(d) = self.desktop.as_mut().filter(|d| d.window.id() == id) else {
             return;
         };
         if matches!(event, WindowEvent::CloseRequested) {
-            if let Some(flow) = d.app.accounts.as_ref().and_then(|a| a.flow.as_ref()) {
-                flow.cancel();
-            }
-            if d.app.running.is_some() {
-                d.app.confirm_exit = true;
-                d.window.request_redraw();
+            if d.app.prefs.alerts.keep_running
+                && d.app.inbox.tray_available
+                && d.app.accounts.is_none()
+                && d.app.running.is_none()
+                && !d.app.updates.modal()
+            {
+                d.hide();
+                self.dismiss();
             } else {
-                events.exit();
+                self.quit(events);
             }
             return;
         }
         let response = d.input.on_window_event(&d.window, &event);
-        if matches!(event, WindowEvent::RedrawRequested) {
-            self.next = None;
-            match d.paint(events) {
-                Ok(next) => self.next = next,
-                Err(e) => {
-                    self.error = Some(e);
-                    events.exit();
+        if matches!(event, WindowEvent::Resized(_)) && !d.hidden {
+            if d.window.is_minimized() == Some(true) {
+                if !d.app.inbox.sleeping {
+                    d.sleep();
                 }
+            } else if d.app.inbox.sleeping {
+                d.app.set_background(false);
+                d.window.request_redraw();
             }
+        }
+        if d.app.inbox.sleeping {
+            return;
+        }
+        if matches!(event, WindowEvent::RedrawRequested) {
+            self.paint(events);
         } else if response.repaint
             || matches!(
                 event,
@@ -490,51 +856,49 @@ impl ApplicationHandler<Instant> for Loop {
             d.window.request_redraw();
         }
     }
+
     fn about_to_wait(&mut self, events: &ActiveEventLoop) {
-        // Hidden QA windows do not receive WM_PAINT on Windows.
-        #[cfg(feature = "qa")]
-        if std::env::var_os("GITLUNEO_QA").is_some()
-            && let Some(d) = &mut self.desktop
-        {
-            let now = Instant::now();
-            let at = self
-                .next
-                .unwrap_or(now)
-                .min(now + std::time::Duration::from_millis(40));
-            if at <= now {
-                if let Err(e) = d.paint(events) {
-                    self.error = Some(e);
-                    events.exit();
-                    return;
-                }
-                self.next = Some(Instant::now() + std::time::Duration::from_millis(30));
-            } else {
-                self.next = Some(at);
+        let now = Instant::now();
+        if gallery() {
+            if self.next.is_none_or(|t| t <= now) {
+                self.paint(events);
+                self.next = Some(Instant::now() + Duration::from_millis(30));
             }
-            events.set_control_flow(ControlFlow::WaitUntil(self.next.unwrap_or(now)));
-            return;
-        }
-        let flow = match self.next {
-            Some(t) if t <= Instant::now() => {
+        } else {
+            if self.next.is_some_and(|t| t <= now) {
                 self.next = None;
                 if let Some(d) = &self.desktop {
-                    d.window.request_redraw();
+                    if d.app.inbox.sleeping {
+                        self.paint(events);
+                    } else {
+                        d.window.request_redraw();
+                    }
                 }
-                ControlFlow::Wait
             }
-            Some(t) => ControlFlow::WaitUntil(t),
-            None => ControlFlow::Wait,
-        };
-        events.set_control_flow(flow);
+            if self.next_popup.is_some_and(|t| t <= now) {
+                self.next_popup = None;
+                if let Some(p) = &self.popup {
+                    p.window.request_redraw();
+                }
+            }
+        }
+        let earliest = self.next.into_iter().chain(self.next_popup).min();
+        events.set_control_flow(earliest.map_or(ControlFlow::Wait, ControlFlow::WaitUntil));
     }
 }
 pub fn run() {
     #[cfg(feature = "qa")]
     crate::qa::mark("start");
     let result = (|| -> Result<()> {
-        let events = EventLoop::<Instant>::with_user_event().build()?;
+        if shell::show_existing() {
+            return Ok(());
+        }
+        let events = EventLoop::<Wake>::with_user_event().build()?;
         let mut app = Loop {
             desktop: None,
+            popup: None,
+            next_popup: None,
+            last_double: None,
             proxy: events.create_proxy(),
             next: None,
             error: None,

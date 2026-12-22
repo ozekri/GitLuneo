@@ -13,6 +13,14 @@ pub fn mark(label: &str) {
         }
     }
 }
+pub fn screenshot(path: PathBuf, image: &ColorImage) {
+    let mut data = format!("P6\n{} {}\n255\n", image.width(), image.height()).into_bytes();
+    for px in &image.pixels {
+        data.extend_from_slice(&px.to_array()[..3]);
+    }
+    std::fs::write(path, data).unwrap();
+}
+
 pub struct Probe {
     start: Instant,
     phase: usize,
@@ -82,11 +90,7 @@ impl App {
                 }
             })
         }) {
-            let mut data = format!("P6\n{} {}\n255\n", image.width(), image.height()).into_bytes();
-            for px in &image.pixels {
-                data.extend_from_slice(&px.to_array()[..3]);
-            }
-            std::fs::write(dir.join(format!("frame{}.ppm", self.qa.phase)), data).unwrap();
+            screenshot(dir.join(format!("frame{}.ppm", self.qa.phase)), &image);
             self.qa.phase += 1;
             self.qa.settle = 7;
             self.qa.sent = false;
@@ -244,6 +248,17 @@ impl App {
                     self.explorer.qa_mode(true);
                 }
                 31 if self.prefs.offline => {
+                    self.updates = update::Updater::default();
+                    self.page = Page::Notifications;
+                }
+                32 if self.prefs.offline => {
+                    ctx.send_viewport_cmd(ViewportCommand::InnerSize(vec2(1250., 810.)));
+                    self.prefs.alerts.keep_running = true;
+                    self.prefs.alerts.failures = true;
+                    self.inbox.sample(&self.prefs);
+                    self.inbox.open_mini = true;
+                }
+                33 if self.prefs.offline => {
                     self.accounts = Some(account::Picker::privacy(&self.work, false));
                 }
                 _ => ctx.send_viewport_cmd(ViewportCommand::Close),

@@ -288,3 +288,84 @@ fn notices_origin_changes_and_skips_temporary_git_writes() {
     }
     println!("Origin change detected in {:?}", start.elapsed());
 }
+
+#[test]
+fn tray_skips_worktree_noise_detects_commits_and_restores_status() {
+    use gitluneo::worker::{Event, Task, Workers};
+    use std::time::{Duration, Instant};
+    let root = tempdir().unwrap();
+    let repo = Repository::init(root.path()).unwrap();
+    let base = commit(&repo, None);
+    let worker = Workers::start(&egui::Context::default());
+    let timeout = Duration::from_secs(8);
+    worker
+        .disk
+        .send(Task::Scan(vec![root.path().to_owned()]))
+        .unwrap();
+    assert!(matches!(
+        worker.rx.recv_timeout(timeout),
+        Ok(Event::Scan(_, _, 0, 0))
+    ));
+    worker.disk.send(Task::Background(true)).unwrap();
+    assert!(matches!(
+        worker.rx.recv_timeout(timeout),
+        Ok(Event::Refs(Local { modified: None, .. }))
+    ));
+    for i in 0..50 {
+        std::fs::write(root.path().join("editing.txt"), format!("edit {i}")).unwrap();
+        std::fs::write(repo.path().join("index.lock"), b"temporary").unwrap();
+        std::fs::remove_file(repo.path().join("index.lock")).unwrap();
+    }
+    assert!(matches!(
+        worker.rx.recv_timeout(Duration::from_millis(800)),
+        Err(std::sync::mpsc::RecvTimeoutError::Timeout)
+    ));
+    let start = Instant::now();
+    let head = commit(&repo, Some(base)).to_string();
+    loop {
+        let msg = worker
+            .rx
+            .recv_timeout(timeout.saturating_sub(start.elapsed()))
+            .expect("missed quiet commit");
+        if let Event::Refs(local) = msg
+            && local.heads.get(&local.branch) == Some(&head)
+        {
+            assert!(local.modified.is_none());
+            break;
+        }
+    }
+    worker
+        .disk
+        .send(Task::Preview(vec![(44, root.path().to_owned(), head)]))
+        .unwrap();
+    loop {
+        if let Event::Previews(stats) = worker
+            .rx
+            .recv_timeout(timeout.saturating_sub(start.elapsed()))
+            .unwrap()
+        {
+            assert_eq!(
+                stats,
+                [(
+                    44,
+                    LineStats::Known {
+                        added: 0,
+                        removed: 0
+                    }
+                )]
+            );
+            break;
+        }
+    }
+    worker.disk.send(Task::Background(false)).unwrap();
+    loop {
+        if let Event::Update(local) = worker
+            .rx
+            .recv_timeout(timeout.saturating_sub(start.elapsed()))
+            .unwrap()
+        {
+            assert_eq!(local.modified, Some(1));
+            break;
+        }
+    }
+}

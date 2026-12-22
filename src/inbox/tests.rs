@@ -1,0 +1,323 @@
+use super::*;
+
+fn repo(hash: &str, numbers: Option<Vec<u64>>) -> Remote {
+    Remote {
+        full: "team/tool".into(),
+        private: true,
+        heads: [("main".into(), hash.repeat(40))].into(),
+        recent_pulls: numbers,
+        ..Default::default()
+    }
+}
+fn local(hash: &str) -> Local {
+    Local {
+        origin: Some("Team/Tool".into()),
+        path: PathBuf::from("test-dir"),
+        branch: "main".into(),
+        newest_branch: "main".into(),
+        updated: now(),
+        heads: [("main".into(), hash.repeat(40))].into(),
+        ..Default::default()
+    }
+}
+fn item() -> Item {
+    Item::new(
+        Kind::Remote("branch_updated".into()),
+        "team/tool",
+        "secret-feature",
+        now(),
+    )
+}
+
+#[test]
+fn old_profiles_start_private_and_quit_normally() {
+    let prefs: Settings = serde_json::from_str(r#"{"offline":true,"onboarded":true}"#).unwrap();
+    let a = &prefs.alerts;
+    assert!(!a.keep_running && !a.details && !a.failures);
+    assert!(a.desktop && a.local && a.releases);
+    let mut changed = prefs;
+    changed.alerts.details = true;
+    changed.alerts.keep_running = true;
+    changed.alerts.branches = false;
+    let data = serde_json::to_string(&changed).unwrap();
+    assert_eq!(serde_json::from_str::<Settings>(&data).unwrap(), changed);
+    assert!(!data.contains("unread"));
+}
+
+#[test]
+fn cold_start_existing_state_reconnect_and_repeat_do_not_raise_alerts() {
+    let mut feed = Inbox::default();
+    let prefs = Settings::default();
+    let mut snap = Snapshot {
+        locals: vec![local("a")],
+        ..Default::default()
+    };
+    feed.seed(&prefs, &snap);
+    assert_eq!(feed.entries.len(), 1);
+    let mut sync = |feed: &mut Inbox, r, connecting| {
+        feed.replace_remote(&prefs, &mut snap, "team".into(), vec![r], connecting)
+    };
+    sync(&mut feed, repo("a", None), false);
+    sync(&mut feed, repo("a", Some(vec![12])), false);
+    sync(&mut feed, repo("b", Some(vec![13, 12])), true);
+    sync(&mut feed, repo("b", Some(vec![13, 12])), false);
+    assert_eq!(feed.unread(), 0);
+    assert!(feed.pending_at().is_none());
+    let mut changed = repo("c", Some(vec![16, 14, 13, 12]));
+    changed.heads.insert("next".into(), "f".repeat(40));
+    sync(&mut feed, changed.clone(), false);
+    assert_eq!(feed.unread(), 4);
+    assert!(matches!(feed.entries.front().unwrap().kind, Kind::Pull(16)));
+    sync(&mut feed, changed, false);
+    assert_eq!(feed.unread(), 4);
+    sync(&mut feed, repo("c", Some(vec![16, 14, 13, 12])), false);
+    assert_eq!(feed.unread(), 5);
+    assert_eq!(feed.entries[0].detail, "next");
+    assert_eq!(feed.entries[0].oid, Some("f".repeat(40)));
+    let mut restarted = Inbox::default();
+    restarted.seed(&prefs, &snap);
+    assert_eq!(restarted.unread(), 0);
+    assert!(restarted.entries.len() >= 3);
+}
+
+#[test]
+fn filters_apply_to_feed_queue_and_updates() {
+    let mut feed = Inbox::default();
+    let mut prefs = Settings::default();
+    prefs.alerts.favorites_only = true;
+    feed.record(&prefs, item(), true);
+    feed.release(&prefs, Some("v0.5.1"));
+    feed.release(&prefs, Some("v0.5.1"));
+    assert_eq!(feed.unread(), 1);
+    prefs.stars.insert("team/tool".into());
+    prefs.alerts.branches = false;
+    prefs.alerts.pulls = false;
+    feed.record(
+        &prefs,
+        Item::new(Kind::Pull(13), "team/tool", "#13", now()),
+        true,
+    );
+    feed.record(
+        &prefs,
+        Item::new(
+            Kind::Remote("branch_created".into()),
+            "team/tool",
+            "feature",
+            now(),
+        ),
+        true,
+    );
+    feed.record(&prefs, item(), true);
+    assert_eq!(feed.unread(), 2);
+    prefs.stars.clear();
+    feed.restrict(
+        &prefs,
+        &Snapshot {
+            remotes: vec![repo("a", None)],
+            ..Default::default()
+        },
+    );
+    assert_eq!(feed.unread(), 1);
+    prefs.alerts.releases = false;
+    feed.restrict(&prefs, &Snapshot::default());
+    assert_eq!(feed.unread(), 0);
+    assert!(
+        feed.balloon(&prefs, false, Instant::now() + GROUP)
+            .is_none()
+    );
+}
+
+#[test]
+fn local_commit_ignores_fetch_and_new_name_on_same_tip() {
+    let mut feed = Inbox::default();
+    let prefs = Settings::default();
+    let a = local("a");
+    let mut b = local("b");
+    feed.local_change(&prefs, &[], &a, &a);
+    feed.local_change(&prefs, &[repo("b", None)], &a, &b);
+    b.tracking.clone_from(&b.heads);
+    feed.local_change(&prefs, &[], &a, &b);
+    b.heads.insert("topic".into(), "a".repeat(40));
+    feed.local_change(&prefs, &[], &a, &b);
+    assert_eq!(feed.unread(), 0);
+    b.heads.insert("topic".into(), "c".repeat(40));
+    feed.local_change(&prefs, &[], &a, &b);
+    assert_eq!(feed.unread(), 1);
+    assert_eq!(feed.entries[0].detail, "topic");
+    assert_eq!(feed.entries[0].key, "team/tool");
+}
+
+#[test]
+fn grouped_quiet_private_and_opt_in_detailed_notifications() {
+    let mut feed = Inbox::default();
+    let mut prefs = Settings::default();
+    feed.record(&prefs, item(), true);
+    let due = feed.pending_at().unwrap();
+    assert!(feed.balloon(&prefs, false, due - GROUP).is_none());
+    let body = feed.balloon(&prefs, false, due).unwrap();
+    assert!(!body.contains("team/tool") && !body.contains("secret-feature"));
+    for _ in 0..4 {
+        feed.record(&prefs, item(), true);
+    }
+    assert!(feed.balloon(&prefs, false, due + GROUP).is_none());
+    let next = due + COOLDOWN;
+    let body = feed.balloon(&prefs, false, next).unwrap();
+    assert!(body.contains('4') && !body.contains("team/tool"));
+    prefs.alerts.details = true;
+    feed.record(&prefs, item(), true);
+    let body = feed.balloon(&prefs, false, next + COOLDOWN).unwrap();
+    assert!(body.contains("team/tool") && body.contains("secret-feature"));
+    feed.record(&prefs, item(), true);
+    assert!(feed.balloon(&prefs, true, next + COOLDOWN * 2).is_none());
+    assert!(feed.pending_at().is_none());
+    assert_eq!(feed.unread(), 7);
+    feed.mark_read();
+    assert_eq!(feed.unread(), 0);
+    prefs.alerts.desktop = false;
+    feed.record(&prefs, item(), true);
+    assert!(feed.pending_at().is_none());
+    assert_eq!(feed.unread(), 1);
+    feed.test_alert = true;
+    assert!(feed.balloon(&prefs, true, next).is_some());
+    assert!(!feed.test_alert);
+}
+
+#[test]
+fn bounded_history_reset_stale_replies_and_safe_links() {
+    let prefs = Settings::default();
+    let mut feed = Inbox::default();
+    for _ in 0..400 {
+        feed.record(&prefs, item(), true);
+    }
+    assert_eq!(feed.entries.len(), LIMIT);
+    let old_id = feed.entries[0].id;
+    feed.reset();
+    feed.record(&prefs, item(), false);
+    feed.previews(vec![(old_id, LineStats::Unavailable)]);
+    assert!(feed.entries[0].lines.is_none());
+    assert_eq!(feed.unread(), 0);
+    assert!(feed.pending_at().is_none());
+    let mut row = Item::new(Kind::Pull(42), "team/tool", "", now());
+    assert_eq!(
+        github_link(&row).as_deref(),
+        Some("https://github.com/team/tool/pull/42")
+    );
+    row.kind = Kind::Failure(614);
+    assert_eq!(
+        github_link(&row).as_deref(),
+        Some("https://github.com/team/tool/actions/runs/614")
+    );
+    row.project = "bad/name/../../other".into();
+    assert!(github_link(&row).is_none());
+}
+
+#[test]
+fn keyboard_open_routes_to_exact_remote_and_local_branch() {
+    use gitluneo::history::Source;
+    let ctx = Context::default();
+    let mut app = App::new(&ctx);
+    let mut remote = repo("d", None);
+    remote.heads.insert("secret-feature".into(), "9".repeat(40));
+    let local = local("f");
+    app.snap.remotes.push(remote);
+    app.snap.locals.push(local.clone());
+    app.rebuild();
+    app.inbox.record(&app.prefs, item(), true);
+    let mut action = None;
+    let raw = RawInput {
+        screen_rect: Some(rect(0., 0., 400., 482.)),
+        events: vec![egui::Event::Key {
+            key: Key::Enter,
+            physical_key: Some(Key::Enter),
+            pressed: true,
+            repeat: false,
+            modifiers: Modifiers::NONE,
+        }],
+        ..Default::default()
+    };
+    let _ = ctx.run(raw, |ctx| {
+        if let Some(cmd) = app.mini(ctx, app.logo.id()) {
+            action = Some(cmd);
+        }
+    });
+    let Some(Mini::Go(id)) = action else {
+        panic!("Enter should open the top row")
+    };
+    app.follow_notice(id);
+    assert_eq!((app.page, app.tab), (Page::Detail, Tab::History));
+    assert_eq!(app.branch_name(), "secret-feature");
+    assert_eq!(app.inbox.unread(), 0);
+    app.inbox.record(
+        &app.prefs,
+        Item::local(&local, "main", &"f".repeat(40), now()),
+        true,
+    );
+    app.follow_notice(app.inbox.entries[0].id);
+    assert_eq!(app.branch_name(), "main");
+    assert_eq!(app.tracked.as_ref().unwrap().source, Source::Pc);
+    assert_eq!(app.tracked.as_ref().unwrap().oid, "f".repeat(40));
+    app.updates.preview(0);
+    app.update_tick(&ctx);
+    app.follow_notice(app.inbox.entries[0].id);
+    assert!(app.updates.modal());
+    assert_eq!(app.inbox.unread(), 0);
+}
+
+#[test]
+fn filters_can_be_undone_but_account_changes_forget_rows_and_requests() {
+    let ctx = Context::default();
+    let mut app = App::new(&ctx);
+    app.snap.login = "team".into();
+    app.snap.remotes.push(repo("a", None));
+    app.inbox.record(&app.prefs, item(), true);
+    let id = app.inbox.entries[0].id;
+    app.prefs.alerts.favorites_only = true;
+    app.alerts_changed();
+    assert_eq!(app.inbox.unread(), 0);
+    app.favorite("team/tool".into());
+    assert!(app.inbox.entries[0].enabled(&app.prefs));
+    assert_eq!(app.inbox.unread(), 0);
+    app.clear_remote();
+    app.inbox.previews(vec![(
+        id,
+        LineStats::Known {
+            added: 13,
+            removed: 2,
+        },
+    )]);
+    app.follow_notice(id);
+    assert!(app.inbox.entries.is_empty() && app.inbox.pending_at().is_none());
+    assert!(app.selection.is_empty() && app.accounts.is_none());
+}
+
+#[test]
+fn discovered_local_history_stays_bounded_sorted_and_quiet() {
+    let mut feed = Inbox::default();
+    let prefs = Settings::default();
+    let mut repo = local("a");
+    for i in 1..=100 {
+        repo.updated = i;
+        feed.discovered(&prefs, &repo);
+    }
+    repo.updated = 5;
+    feed.discovered(&prefs, &repo);
+    assert_eq!(feed.entries.len(), LIMIT);
+    assert_eq!(feed.entries.front().unwrap().at, 100);
+    assert_eq!(feed.entries.back().unwrap().at, 41);
+    assert_eq!(feed.unread(), 0);
+    assert!(feed.pending_at().is_none());
+}
+
+#[test]
+fn the_update_row_always_opens_the_current_offer() {
+    let mut feed = Inbox::default();
+    let prefs = Settings::default();
+    for tag in ["v0.5.1", "v0.5.1", "v0.5.2"] {
+        feed.release(&prefs, Some(tag));
+    }
+    assert_eq!(feed.entries.len(), 1);
+    assert_eq!(feed.entries[0].detail, "v0.5.2");
+    feed.release(&prefs, None);
+    assert!(feed.entries.is_empty());
+    assert_eq!(feed.unread(), 0);
+}
