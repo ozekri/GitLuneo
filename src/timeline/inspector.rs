@@ -266,8 +266,11 @@ fn reference(ui: &mut Ui, h: &History, j: usize, graph: bool) -> bool {
         .layout_no_wrap(label.clone(), font(13., false), color)
         .size()
         .x;
-    let (b, response) = ui.allocate_exact_size(
-        vec2((width + 35.).min(440.), 25.),
+    let (_, b) = ui.allocate_space(vec2((width + 35.).min(440.), 25.));
+    // Keep the click target stable when line counts arrive above the refs.
+    let response = ui.interact(
+        b,
+        Id::new(("inspect-ref", j)),
         if graph {
             Sense::click()
         } else {

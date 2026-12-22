@@ -851,7 +851,14 @@ fn commit_inspector_can_open_a_third_reference_on_the_same_dot() {
     h.click(852., 188.);
     h.frame(vec![]);
     assert_eq!(h.app.explorer.inspector.as_ref(), Some(&oid));
-    h.click(595., 392.);
+    // The chip position varies with the system font and the inspector contents.
+    let target = h
+        .ctx
+        .read_response(Id::new(("inspect-ref", 2usize)))
+        .expect("third branch in the commit inspector");
+    assert!(target.interact_rect.is_positive());
+    let pos = target.interact_rect.center();
+    h.click(pos.x, pos.y);
     assert_eq!(h.app.page, Page::Detail);
     assert_eq!(h.app.branch_name(), "another");
     assert_eq!(h.app.explorer.data.enabled, [false, false, true]);
