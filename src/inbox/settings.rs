@@ -1,6 +1,7 @@
 use super::*;
 
-fn toggle(ui: &Ui, r: Rect, key: &str, value: &mut bool, enabled: bool) {
+// Keep pointer capture and keyboard focus stable across locale changes.
+fn toggle(ui: &Ui, r: Rect, key: &'static str, label: &str, value: &mut bool, enabled: bool) {
     let resp = ui.interact(
         r,
         Id::new(("alert", key)),
@@ -13,7 +14,7 @@ fn toggle(ui: &Ui, r: Rect, key: &str, value: &mut bool, enabled: bool) {
     if resp.clicked() && enabled {
         *value = !*value;
     }
-    resp.widget_info(|| WidgetInfo::selected(WidgetType::Checkbox, enabled, *value, key));
+    resp.widget_info(|| WidgetInfo::selected(WidgetType::Checkbox, enabled, *value, label));
     let p = r.right_center() - vec2(19., 0.);
     let track = Rect::from_center_size(p, vec2(36., 20.));
     let mut color = if *value { ACCENT } else { LINE };
@@ -130,6 +131,7 @@ impl App {
         toggle(
             ui,
             rect(right - 60., cy - 20., 40., 40.),
+            "keep_running",
             title,
             &mut a.keep_running,
             tray,
@@ -152,9 +154,14 @@ impl App {
             );
         }
         let height = (h - 60.) / 3.;
-        let option = |i: usize, label: &str, subtitle: &str, checked: &mut bool, enabled: bool| {
+        let option = |i: usize,
+                      key: &'static str,
+                      label: &str,
+                      subtitle: &str,
+                      checked: &mut bool,
+                      enabled: bool| {
             let row = rect(x + 18., top + 55. + height * i as f32, col - 36., height);
-            toggle(ui, row, label, checked, enabled);
+            toggle(ui, row, key, label, checked, enabled);
             clip(
                 ui,
                 row.left_center() - vec2(0., 14.),
@@ -180,6 +187,7 @@ impl App {
         };
         option(
             0,
+            "desktop",
             tr!("Windows notifications", "Notifications Windows"),
             tr!(
                 "Show grouped alerts when GitLuneo is in the background.",
@@ -190,6 +198,7 @@ impl App {
         );
         option(
             1,
+            "details",
             tr!("Show details", "Afficher les détails"),
             tr!(
                 "Include repository and branch names in Windows alerts.",
@@ -200,6 +209,7 @@ impl App {
         );
         option(
             2,
+            "favorites_only",
             tr!("Favorites only", "Favoris uniquement"),
             tr!(
                 "Filter the mini dashboard and alerts. App updates always get through.",
@@ -209,8 +219,9 @@ impl App {
             true,
         );
         let height = (h - 60.) / 6.;
-        for (i, (symbol, color, label, checked, tip)) in [
+        for (i, (key, symbol, color, label, checked, tip)) in [
             (
+                "pushes",
                 ic::CLOUD_ARROW_UP,
                 BLUE,
                 tr!("Remote commits", "Commits distants"),
@@ -221,6 +232,7 @@ impl App {
                 ),
             ),
             (
+                "branches",
                 ic::GIT_BRANCH,
                 MINT,
                 tr!("Branches & repositories", "Branches et dépôts"),
@@ -231,6 +243,7 @@ impl App {
                 ),
             ),
             (
+                "local",
                 ic::GIT_COMMIT,
                 ACCENT,
                 tr!("Local commits", "Commits locaux"),
@@ -241,6 +254,7 @@ impl App {
                 ),
             ),
             (
+                "pulls",
                 ic::GIT_PULL_REQUEST,
                 palette(1),
                 tr!("New pull requests", "Nouvelles pull requests"),
@@ -251,6 +265,7 @@ impl App {
                 ),
             ),
             (
+                "failures",
                 ic::X_CIRCLE,
                 RED,
                 tr!("Failed GitHub Actions", "Échecs GitHub Actions"),
@@ -261,6 +276,7 @@ impl App {
                 ),
             ),
             (
+                "releases",
                 ic::DOWNLOAD_SIMPLE,
                 GOLD,
                 tr!("GitLuneo updates", "Mises à jour de GitLuneo"),
@@ -296,7 +312,7 @@ impl App {
                 TEXT,
                 false,
             );
-            toggle(ui, row, label, checked, true);
+            toggle(ui, row, key, label, checked, true);
             ui.interact(row, Id::new(("tip", i)), Sense::hover())
                 .on_hover_text(tip);
         }

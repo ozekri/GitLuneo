@@ -920,29 +920,26 @@ fn notification_switches_and_test_button_work_in_both_languages() {
         h.app.page = Page::Notifications;
         h.frame(vec![]);
         h.frame(vec![]);
-        let toggle = |h: &mut Harness, labels: [&str; 2]| {
-            let row = labels
-                .into_iter()
-                .find_map(|label| h.ctx.read_response(Id::new(("alert", label))))
+        let toggle = |h: &mut Harness, key: &str| {
+            let row = h
+                .ctx
+                .read_response(Id::new(("alert", key)))
                 .expect("visible switch");
             let pos = row.interact_rect.right_center() - vec2(18., 0.);
             h.click(pos.x, pos.y);
         };
-        toggle(
-            &mut h,
-            ["Keep running when closed", "Rester actif à la fermeture"],
-        );
+        toggle(&mut h, "keep_running");
         assert!(h.app.prefs.alerts.keep_running);
-        toggle(&mut h, ["Windows notifications", "Notifications Windows"]);
+        toggle(&mut h, "desktop");
         assert!(!h.app.prefs.alerts.desktop);
-        toggle(&mut h, ["Show details", "Afficher les détails"]);
+        toggle(&mut h, "details");
         assert!(!h.app.prefs.alerts.details);
-        toggle(&mut h, ["Windows notifications", "Notifications Windows"]);
-        toggle(&mut h, ["Show details", "Afficher les détails"]);
+        toggle(&mut h, "desktop");
+        toggle(&mut h, "details");
         assert!(h.app.prefs.alerts.details);
-        toggle(&mut h, ["Failed GitHub Actions", "Échecs GitHub Actions"]);
+        toggle(&mut h, "failures");
         assert!(h.app.prefs.alerts.failures);
-        toggle(&mut h, ["Favorites only", "Favoris uniquement"]);
+        toggle(&mut h, "favorites_only");
         assert!(h.app.prefs.alerts.favorites_only);
         h.click(1130., 110.);
         assert!(h.app.inbox.test_alert);
@@ -952,4 +949,27 @@ fn notification_switches_and_test_button_work_in_both_languages() {
         assert_eq!(h.app.page, Page::Settings);
     }
     Language::English.activate();
+}
+
+#[test]
+fn notification_switch_retains_pointer_capture_when_the_label_changes() {
+    let mut h = Harness::new();
+    h.app.inbox.tray_available = true;
+    h.app.page = Page::Notifications;
+    h.frame(vec![]);
+    let key = Id::new(("alert", "keep_running"));
+    let pos = h.ctx.read_response(key).unwrap().interact_rect.center();
+    h.frame(vec![Input::PointerMoved(pos)]);
+    let button = |pressed| Input::PointerButton {
+        pos,
+        button: PointerButton::Primary,
+        pressed,
+        modifiers: Modifiers::NONE,
+    };
+    h.frame(vec![button(true)]);
+    h.app.prefs.language = Some(Language::French);
+    h.frame(vec![button(false)]);
+    h.app.prefs.language = Some(Language::English);
+    h.frame(vec![]);
+    assert!(h.app.prefs.alerts.keep_running && h.ctx.read_response(key).is_some());
 }
