@@ -329,8 +329,20 @@ pub fn merge(snapshot: &Snapshot) -> Vec<Repo> {
     out
 }
 
+#[derive(Debug, Default, Clone, Copy, PartialEq, Eq)]
+pub enum LineStats {
+    #[default]
+    Pending,
+    Unavailable,
+    Known {
+        added: u64,
+        removed: u64,
+    },
+}
+
 #[derive(Debug, Default, Clone)]
 pub struct Commit {
+    pub lines: LineStats,
     pub id: String,
     pub parents: Vec<String>,
     pub title: String,

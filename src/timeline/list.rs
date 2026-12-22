@@ -167,6 +167,9 @@ impl App {
     pub(super) fn commit_list(&mut self, ui: &mut Ui, r: Rect, repo: &Repo) {
         let graph = self.page == Page::Graph;
         let e = &mut self.explorer;
+        if let Some(worker) = &mut e.lines {
+            worker.receive(&mut e.data);
+        }
         let h = &e.data;
         let n = h.rows.len();
         let has_more = h.has_more();
@@ -330,7 +333,7 @@ impl App {
             empty(ui, list, symbol, title, info);
             return;
         }
-        let grid = Grid::new(h.rails.len(), list.width());
+        let grid = Grid::new(h.rails.len(), list.width(), compact);
         let meta = Columns::new(
             grid.width,
             list.width(),
@@ -489,6 +492,18 @@ impl App {
                 }
             },
         );
+        if let Some(copy) = repo.copies.get(self.copy) {
+            let ids = e
+                .inspector
+                .iter()
+                .chain(positions.iter().map(|pos| &h.rows[pos.current].id));
+            lines::Worker::request(
+                &mut e.lines,
+                ui.ctx(),
+                &copy.path,
+                ids.filter_map(|id| h.commits.get(id)),
+            );
+        }
         if let Some(i) = first {
             e.first_visible = i;
         }
@@ -544,7 +559,11 @@ fn log_rows(
 fn tooltip(h: &History, i: usize) -> String {
     let line = &h.rows[i];
     let c = &h.commits[&line.id];
-    let mut parts = vec![c.title.clone(), format!("{}   {}", c.author, c.id)];
+    let mut parts = vec![
+        c.title.clone(),
+        lines::description(c.lines),
+        format!("{}   {}", c.author, c.id),
+    ];
     for &i in line.labels.iter().take(6) {
         let t = &h.tips[i];
         parts.push(format!("{}   {}", t.label(), source_text(t.source)));
@@ -618,7 +637,7 @@ impl Columns {
         links: bool,
         preferred: Option<usize>,
     ) -> Self {
-        let text = width - graph;
+        let text = width - graph - lines::WIDTH;
         let membership = summary && (2..=64).contains(&tips);
         Self {
             graph,
@@ -646,7 +665,9 @@ impl Columns {
     }
     fn header(&self, ui: &Ui, r: Rect) {
         let y = r.center().y;
-        let end = self.right(r);
+        let tail = self.right(r);
+        let end = tail - lines::WIDTH;
+        center(ui, pos2(end + 44., y), "LOC", 12., DIM);
         icon(ui, pos2(r.left() + 22., y), ic::GIT_BRANCH, 15., DIM);
         txt(ui, pos2(r.left() + self.graph, y), "Commit", 12.5, DIM);
         if self.author > 0. {
@@ -668,7 +689,7 @@ impl Columns {
         if self.summary || self.sha {
             txt(
                 ui,
-                pos2(end, y),
+                pos2(tail, y),
                 if self.summary {
                     tr!("Hidden", "Masqués")
                 } else {
@@ -691,8 +712,10 @@ impl Columns {
     ) -> Option<Link> {
         let row = &h.rows[i];
         let c = &h.commits[&row.id];
-        let end = self.right(r);
+        let tail = self.right(r);
+        let end = tail - lines::WIDTH;
         let y = r.center().y;
+        lines::paint(ui, pos2(end + 44., y), c.lines, lit);
         let mut x = r.left() + self.graph;
         let mut stop = end - self.age - self.author - 13.;
         if stop - x < 195. && !row.labels.is_empty() || stop - x < 287. && row.labels.len() > 1 {
@@ -720,7 +743,7 @@ impl Columns {
         }
         if self.sha && !self.summary {
             ui.painter().text(
-                pos2(end, y),
+                pos2(tail, y),
                 Align2::LEFT_CENTER,
                 short(&c.id),
                 FontId::monospace(12.4),
@@ -729,7 +752,7 @@ impl Columns {
         }
         let mut link = None;
         if skip > 0 {
-            let b = rect(end - 6., y - 11., 61., 22.);
+            let b = rect(tail - 6., y - 11., 61., 22.);
             let more = hit(ui, b, ("expand", i)).on_hover_text(tr_format!(
                 "Show {} between these key points",
                 "Afficher {} entre les deux repères",

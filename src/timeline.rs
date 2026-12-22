@@ -1,5 +1,6 @@
 use super::*;
 mod inspector;
+mod lines;
 mod list;
 mod picker;
 mod rails;
@@ -25,6 +26,7 @@ pub struct Explorer {
     trace: Trace,
     motion: rails::Motion,
     layout: list::Layout,
+    lines: Option<lines::Worker>,
     pub branch_menu: bool,
     first_visible: usize,
     restore_top: Option<String>,

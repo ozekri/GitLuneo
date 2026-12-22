@@ -9,6 +9,7 @@ impl App {
             self.explorer.inspector = None;
             return;
         };
+        let mut visible = Vec::new();
         let mut target = None;
         let mut open = None;
         let h = &self.explorer.data;
@@ -54,6 +55,16 @@ impl App {
                     })
                     .unwrap_or_default();
                 ui.label(RichText::new(format!("{}   {when}", c.author)).color(MUTED));
+                if let LineStats::Known { added, removed } = c.lines {
+                    ui.horizontal_wrapped(|ui| {
+                        ui.label(tr!("Lines added", "Lignes ajoutées"));
+                        ui.label(RichText::new(format!("+{added}")).monospace().color(MINT));
+                        ui.label(tr!("Removed", "Supprimées"));
+                        ui.label(RichText::new(format!("−{removed}")).monospace().color(RED));
+                    });
+                } else {
+                    ui.label(RichText::new(lines::description(c.lines)).color(DIM));
+                }
                 ui.label(RichText::new(&id).monospace().color(ACCENT));
                 let labels = index.map_or(&[][..], |i| h.rows[i].labels.as_slice());
                 let graph = self.page == Page::Graph;
@@ -147,13 +158,26 @@ impl App {
                         clip(
                             ui,
                             row.left_center() + vec2(103., 0.),
-                            330.,
+                            if j.is_some() {
+                                330. - lines::WIDTH
+                            } else {
+                                330.
+                            },
                             name,
                             13.,
                             if j.is_some() { TEXT } else { DIM },
                             false,
                         );
-                        if j.is_some() {
+                        if let Some(relative) = h.commits.get(oid).filter(|_| j.is_some()) {
+                            if ui.is_rect_visible(row) {
+                                visible.push(relative);
+                                lines::paint(
+                                    ui,
+                                    row.right_center() - vec2(80., 0.),
+                                    relative.lines,
+                                    true,
+                                );
+                            }
                             icon(
                                 ui,
                                 row.right_center() - vec2(16., 0.),
@@ -163,7 +187,10 @@ impl App {
                             );
                             if response
                                 .on_hover_cursor(CursorIcon::PointingHand)
-                                .on_hover_text(format!("{name}\n{oid}"))
+                                .on_hover_text(format!(
+                                    "{name}\n{}\n{oid}",
+                                    lines::description(relative.lines)
+                                ))
                                 .clicked()
                             {
                                 target = Some(oid.clone());
@@ -199,6 +226,16 @@ impl App {
             }
             close
         });
+        if let Some(repo) = self.current().cloned()
+            && let Some(copy) = repo.copies.get(self.copy)
+        {
+            lines::Worker::request(
+                &mut self.explorer.lines,
+                ctx,
+                &copy.path,
+                std::iter::once(c).chain(visible),
+            );
+        }
         if let Some(j) = open
             && let Some(repo) = self.current().cloned()
         {

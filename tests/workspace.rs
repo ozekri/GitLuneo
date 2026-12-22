@@ -97,6 +97,70 @@ fn record_ref_changes_only_after_initial_load() {
     snap.replace_remote("other".into(), vec![]);
     assert!(snap.changes.is_empty());
 }
+#[test]
+fn lines_count_root_changes_first_parent_merges_renames_and_binary_files() {
+    let dir = tempdir().unwrap();
+    let repo = Repository::init(dir.path()).unwrap();
+    let sig = Signature::now("Demo", "demo@example.org").unwrap();
+    let node = |name: &str, data: &[u8], parents: &[Oid]| {
+        let mut builder = repo.treebuilder(None).unwrap();
+        builder
+            .insert(name, repo.blob(data).unwrap(), 0o100644)
+            .unwrap();
+        let tree = repo.find_tree(builder.write().unwrap()).unwrap();
+        let prev: Vec<_> = parents
+            .iter()
+            .map(|&id| repo.find_commit(id).unwrap())
+            .collect();
+        repo.commit(
+            None,
+            &sig,
+            &sig,
+            "Sample",
+            &tree,
+            &prev.iter().collect::<Vec<_>>(),
+        )
+        .unwrap()
+    };
+    let check = |id: Oid, added, removed| {
+        assert_eq!(
+            line_stats(&repo, &id.to_string()).unwrap(),
+            LineStats::Known { added, removed }
+        );
+    };
+    let root = node("a", b"first\nsecond\n", &[]);
+    let left = node("a", b"first\n", &[root]);
+    let right = node("a", b"first\nnew\nlast\n", &[root]);
+    check(root, 2, 0);
+    check(left, 0, 1);
+    check(right, 2, 1);
+    let merge = node("a", b"first\nnew\nlast\n", &[left, right]);
+    check(merge, 2, 0);
+    let renamed = node("b", b"first\nnew\nlast\n", &[merge]);
+    check(renamed, 0, 0);
+    check(node("b", b"first\nnew\nlast\n", &[renamed]), 0, 0);
+    check(node("sound", b"\0\xff\n", &[]), 0, 0);
+    assert!(line_stats(&repo, &Oid::zero().to_string()).is_err());
+}
+
+#[test]
+fn missing_parent_is_not_counted_as_a_root() {
+    let dir = tempdir().unwrap();
+    let repo = Repository::init(dir.path()).unwrap();
+    let tree = repo.treebuilder(None).unwrap().write().unwrap();
+    let raw = format!(
+        "tree {tree}\nparent {}\nauthor Demo <demo@example.org> 100 +0000\ncommitter Demo <demo@example.org> 100 +0000\n\nTruncated\n",
+        "a".repeat(40)
+    );
+    let id = repo
+        .odb()
+        .unwrap()
+        .write(git2::ObjectType::Commit, raw.as_bytes())
+        .unwrap();
+    assert_eq!(repo.find_commit(id).unwrap().tree_id(), tree);
+    assert!(line_stats(&repo, &id.to_string()).is_err());
+}
+
 fn commit(repo: &Repository, parent: Option<Oid>) -> Oid {
     let author = Signature::now("Demo", "demo@example.org").unwrap();
     let tree = repo

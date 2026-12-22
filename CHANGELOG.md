@@ -1,5 +1,10 @@
 # Changelog
 
+## 0.4.5
+
+- See added and deleted lines beside each commit in the graph and branch history. Hover or open a commit for exact counts.
+- GitHub returns counts with history. Local diffs run in the background for visible commits and compare merges with their first parent.
+
 ## 0.4.4
 
 - Sign in through Git Credential Manager in your browser or with a device code. GitLuneo no longer asks you to create or paste a personal token.

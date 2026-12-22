@@ -52,9 +52,10 @@ impl App {
             self.qa.phase = 1;
         }
         ctx.request_repaint_after(Duration::from_millis(100));
-        let waiting = (self.page == Page::Graph && self.explorer.loading)
+        let history_busy = self.explorer.loading || self.explorer.loading_lines();
+        let waiting = (self.page == Page::Graph && history_busy)
             || (self.page == Page::Detail
-                && ((self.tab == Tab::History && self.explorer.loading)
+                && ((self.tab == Tab::History && history_busy)
                     || (self.tab == Tab::Checks && self.checks.is_none())))
             || self.busy
             || self.scanning;

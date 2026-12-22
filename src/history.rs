@@ -1,6 +1,6 @@
 //! A history is a union of reachable commits, not concatenated branch logs.
 //! Keep immutable streams by tip SHA so filtering does not touch disk or GitHub.
-use crate::model::{Branch, Commit};
+use crate::model::{Branch, Commit, LineStats};
 use std::collections::{BinaryHeap, HashMap, HashSet};
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -159,7 +159,17 @@ impl History {
                     }
                     for c in commits {
                         stream.push(c.id.clone());
-                        self.commits.entry(c.id.clone()).or_insert(c);
+                        // A shared ancestor may already be in the local stream.
+                        self.commits
+                            .entry(c.id.clone())
+                            .and_modify(|stored| {
+                                if !matches!(stored.lines, LineStats::Known { .. })
+                                    && matches!(c.lines, LineStats::Known { .. })
+                                {
+                                    stored.lines = c.lines;
+                                }
+                            })
+                            .or_insert(c);
                     }
                     if let Some(cursor) = next {
                         self.more.insert(sha.clone());
@@ -496,6 +506,35 @@ mod tests {
             ..Default::default()
         }
     }
+    #[test]
+    fn shared_ancestor_keeps_counts_when_pages_arrive_in_either_order() {
+        let local = commit("base", &[], 1);
+        let mut remote = local.clone();
+        remote.lines = LineStats::Known {
+            added: 23,
+            removed: 1,
+        };
+        for remote_first in [true, false] {
+            let mut h = History::new(vec![tip("main", "base")]);
+            let mut pages = [
+                Piece::Local(vec![("base".into(), vec![local.clone()])]),
+                Piece::GitHub(vec![RemotePage {
+                    sha: "base".into(),
+                    after: None,
+                    next: None,
+                    commits: vec![remote.clone()],
+                }]),
+            ];
+            if remote_first {
+                pages.reverse();
+            }
+            for page in pages {
+                h.receive(page, 80);
+            }
+            assert_eq!(h.commits["base"].lines, remote.lines);
+        }
+    }
+
     #[test]
     fn union_is_topological_even_when_parent_is_newer() {
         let mut h = History::new(vec![

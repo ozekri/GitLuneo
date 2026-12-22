@@ -93,6 +93,13 @@ struct Count {
     #[serde(rename = "totalCount")]
     total: u32,
 }
+fn line_stats(node: &Value) -> LineStats {
+    match (node["additions"].as_u64(), node["deletions"].as_u64()) {
+        (Some(added), Some(removed)) => LineStats::Known { added, removed },
+        _ => LineStats::Unavailable,
+    }
+}
+
 fn timestamp(s: &str) -> i64 {
     chrono::DateTime::parse_from_rfc3339(s).map_or(0, |t| t.timestamp())
 }
@@ -386,7 +393,7 @@ impl Api {
             fields.push_str(&format!(
                 "h{i}:object(oid:$id{i}){{ ... on Commit{{history(first:{limit},after:$cur{i}){{"
             ));
-            fields.push_str("pageInfo{hasNextPage endCursor} nodes{oid messageHeadline committedDate author{name} parents(first:12){nodes{oid}}}}}} ");
+            fields.push_str("pageInfo{hasNextPage endCursor} nodes{oid additions deletions messageHeadline committedDate author{name} parents(first:12){nodes{oid}}}}}} ");
         }
         decl.push_str("){repository(owner:$owner,name:$name){");
         decl.push_str(&fields);
@@ -405,6 +412,7 @@ impl Api {
                     "Commit GitHub non identifié"
                 ))?;
                 commits.push(Commit {
+                    lines: line_stats(node),
                     id: id.into(),
                     parents: node["parents"]["nodes"]
                         .as_array()
@@ -497,6 +505,23 @@ fn s(value: &Value) -> String {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn github_counts_distinguish_zero_from_missing_data() {
+        assert_eq!(
+            line_stats(&json!({"additions":0,"deletions":19})),
+            LineStats::Known {
+                added: 0,
+                removed: 19
+            }
+        );
+        assert_eq!(
+            line_stats(&json!({"additions":3,"deletions":null})),
+            LineStats::Unavailable
+        );
+        assert_eq!(line_stats(&json!({})), LineStats::Unavailable);
+    }
+
     #[test]
     fn remote_merge_uses_reviewed_sha_and_rechecks_both_refs() {
         use crate::ops::Head;

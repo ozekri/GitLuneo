@@ -11,11 +11,17 @@ pub(super) struct Grid {
     step: f32,
 }
 impl Grid {
-    pub fn new(lanes: usize, w: f32) -> Self {
+    pub fn new(lanes: usize, w: f32, compact: bool) -> Self {
         let intervals = lanes.saturating_sub(1) as f32;
         let step = ((w * 0.34 - 47.) / intervals.max(1.)).clamp(17., 28.);
         let width = 48. + intervals * step;
-        let min_width = if w - width < 285. { width + 360. } else { 0. };
+        // Leave room for labels, the subject and line counts even with many lanes.
+        let min_text = lines::WIDTH + if compact { 270. } else { 210. };
+        let min_width = if w - width < min_text {
+            width + min_text + 60.
+        } else {
+            0.
+        };
         Self {
             width,
             min_width,

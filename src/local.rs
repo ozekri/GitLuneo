@@ -204,6 +204,36 @@ pub fn compare(path: &Path, heads: &[(String, String, String)]) -> Result<HashMa
     Ok(result)
 }
 
+/// Match a first-parent diff for merges. Only a genuine root has an empty base.
+pub fn line_stats(repo: &Repository, id: &str) -> Result<LineStats> {
+    let commit = repo.find_commit(Oid::from_str(id)?)?;
+    let tree = commit.tree()?;
+    let base = if commit.parent_count() > 0 {
+        Some(commit.parent(0)?.tree()?)
+    } else {
+        // libgit2 can hide the parents of a shallow boundary commit.
+        ensure!(
+            !commit
+                .raw_header_bytes()
+                .split(|b| *b == b'\n')
+                .any(|line| line.starts_with(b"parent ")),
+            "Missing parent tree"
+        );
+        None
+    };
+    let mut diff = repo.diff_tree_to_tree(base.as_ref(), Some(&tree), None)?;
+    if base.is_some() && diff.deltas().any(|d| d.status() == git2::Delta::Deleted) {
+        diff.find_similar(Some(
+            git2::DiffFindOptions::new().renames(true).rename_limit(200),
+        ))?;
+    }
+    let stats = diff.stats()?;
+    Ok(LineStats::Known {
+        added: stats.insertions() as u64,
+        removed: stats.deletions() as u64,
+    })
+}
+
 pub fn history(path: &Path, id: &str) -> Result<Vec<Commit>> {
     let repo = Repository::open(path)?;
     history_in(&repo, id, 80)
@@ -250,6 +280,7 @@ impl<'a> HistoryReader<'a> {
             }
             let c = self.repo.find_commit(oid)?;
             let info = Commit {
+                lines: LineStats::Pending,
                 id: oid.to_string(),
                 parents: c.parent_ids().map(|p| p.to_string()).collect(),
                 title: c.summary().unwrap_or_default().into(),

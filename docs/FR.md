@@ -21,6 +21,8 @@ Les compteurs de l’accueil servent de raccourcis. Clique sur **Branches** pour
 
 ![Graphe de démonstration avec douze références et trois fusions](../assets/graphe.png)
 
+La colonne **LOC** indique les lignes ajoutées en vert et supprimées en rouge. Survole un commit ou ouvre-le pour voir les nombres exacts. Pour une fusion locale, GitLuneo compare le résultat au premier parent. Un tiret indique que les chiffres sont indisponibles.
+
 Les commits récents sont en haut. Chaque trait descend d’un commit vers l’un de ses parents. Le double anneau marque une fusion. Quand plusieurs lignes se rejoignent en descendant, le point de rencontre est leur ancêtre commun. Les étiquettes colorées indiquent la position des branches. Un trait fin relie chaque groupe d’étiquettes à son commit. Les références qui pointent sur ce même commit partagent une couleur.
 
 - Coche les références à superposer. La case **Branches** les masque ou les rétablit toutes. Si tu as saisi un filtre, la case **Résultats** agit uniquement sur les lignes trouvées. Par exemple, tape `origin/` et décoche les résultats pour masquer les branches d’`origin`. **Ctrl + clic** sur un nom, ou la cible au survol, permet d’en isoler une.
