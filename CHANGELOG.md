@@ -1,5 +1,10 @@
 # Changelog
 
+## 0.5.2
+
+- Find the closest shared commit in branch history, including when a branch splits from another feature branch. Select the comparison in the toolbar to locate the marked commit without hiding older history.
+- Compare local branches on this PC and use read-only comparisons for GitHub branches when necessary. The suggested reference is inferred from current history and can change after merges or rebases.
+
 ## 0.5.1
 
 - Refresh a single GitHub repository without rebuilding the entire repository list. Targeted and full syncs now share branch and pull request detection.

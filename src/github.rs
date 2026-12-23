@@ -1,4 +1,5 @@
 pub(crate) mod alerts;
+mod comparison;
 use crate::model::*;
 pub use alerts::{Failure, FailurePage, Preview};
 use anyhow::{Context, Result, bail, ensure};

@@ -1,5 +1,6 @@
 //! A history is a union of reachable commits, not concatenated branch logs.
 //! Keep immutable streams by tip SHA so filtering does not touch disk or GitHub.
+pub mod base;
 use crate::model::{Branch, Commit, LineStats};
 use std::collections::{BinaryHeap, HashMap, HashSet};
 
@@ -71,6 +72,7 @@ impl Source {
 pub type Batch = Vec<(String, Vec<Commit>)>;
 
 pub enum Piece {
+    Base(base::Base),
     Local(Batch),
     GitHub(Vec<RemotePage>),
 }
@@ -115,6 +117,7 @@ impl Row {
 }
 #[derive(Default)]
 pub struct History {
+    pub base: Option<base::Base>,
     pub generation: u64,
     pub tips: Vec<Tip>,
     pub enabled: Vec<bool>,
@@ -141,6 +144,7 @@ impl History {
     }
     pub fn receive(&mut self, piece: Piece, limit: usize) {
         match piece {
+            Piece::Base(base) => self.base = Some(base),
             Piece::Local(batch) => self.insert(batch, limit),
             Piece::GitHub(pages) => {
                 for RemotePage {
@@ -218,6 +222,7 @@ impl History {
             && self.streams.get(oid).is_some_and(|s| s.len() < depth)
     }
     pub fn select(&mut self, only: Option<usize>) {
+        self.base = None;
         for (i, on) in self.enabled.iter_mut().enumerate() {
             *on = only.is_none_or(|k| k == i);
         }

@@ -107,6 +107,7 @@ fn time_graph(path: &std::path::Path, tips: Vec<gitluneo::history::Tip>) {
     let mut h = History::new(tips.clone());
     let limit = gitluneo::loader::local_depth(&tips);
     let load = Load {
+        comparison: None,
         repo: None,
         path: Some(path.to_path_buf()),
         tips,

@@ -241,7 +241,24 @@ impl App {
             return;
         }
         if n > 0 {
-            let width = (reload.left() - x - 8.).min(342.);
+            let mut right = reload.left() - 8.;
+            if !graph && let Some(base) = &h.base {
+                let w = (right - x - 176.).clamp(0., 342.);
+                if w >= 128. {
+                    let area = rect(right - w, mid - 15., w, 30.);
+                    right = area.left() - 10.;
+                    let loaded = h.commits.contains_key(&base.oid);
+                    if base_link(ui, area, base, loaded, has_more && !e.loading) {
+                        e.jump_to = Some(base.oid.clone());
+                        if !loaded {
+                            e.depth = e.depth.saturating_add(if repo.on_pc() { 256 } else { 80 });
+                            self.fetch_history(repo, true);
+                            return;
+                        }
+                    }
+                }
+            }
+            let width = (right - x).min(342.);
             let field = rect(x, mid - 16., width, 32.);
             let was = !e.find.text.is_empty();
             let found = e.find.locate(ui, field, h);
@@ -764,6 +781,19 @@ impl Columns {
                 link = Some(Link::Expand);
             }
         }
+        if !self.links && h.base.as_ref().is_some_and(|base| base.oid == row.id) {
+            let tag = rect(x, y - 11., 62., 22.);
+            fill(ui, tag, 6., TINT);
+            icon(
+                ui,
+                tag.left_center() + vec2(12., 0.),
+                ic::GIT_FORK,
+                14.,
+                ACCENT,
+            );
+            bold(ui, tag.left_center() + vec2(24., 0.), "Base", 12., ACCENT);
+            x += 69.;
+        }
         let merge = c.parents.len() > 1;
         let available = stop - x;
         let cap = if row.labels.len() > 1 {
@@ -799,6 +829,90 @@ impl Columns {
         );
         link
     }
+}
+
+fn base_link(
+    ui: &Ui,
+    r: Rect,
+    base: &gitluneo::history::base::Base,
+    loaded: bool,
+    more: bool,
+) -> bool {
+    let resp = if loaded || more {
+        hit(ui, r, "branch-base")
+    } else {
+        ui.interact(r, ui.id().with("branch-base"), Sense::hover())
+    }
+    .on_hover_ui(|ui| {
+        let action = if loaded {
+            tr!("Jump to the shared commit", "Aller au commit commun")
+        } else if more {
+            tr!(
+                "Load the next page to find this commit",
+                "Charger la page suivante pour retrouver ce commit"
+            )
+        } else {
+            tr!("Outside the loaded history", "Hors de l’historique chargé")
+        };
+        let mut help = format!(
+            "{}   {}\n{}\n{}",
+            tr!("Common base with", "Base commune avec"),
+            base.reference,
+            base.oid,
+            action
+        );
+        help.push_str(tr!(
+            "\nInferred from current history. Merges or rebases can change the result.",
+            "\nDéduite de l’historique actuel. Une fusion ou un rebase peut la modifier."
+        ));
+        if base.tied {
+            help.push_str(tr!(
+                "\nSeveral branches are equally close.",
+                "\nPlusieurs branches sont aussi proches."
+            ));
+        }
+        if base.limited {
+            help.push_str(tr!(
+                "\nOnly some branches could be compared.",
+                "\nSeule une partie des branches a été comparée."
+            ));
+        }
+        ui.label(help);
+    });
+    fill(ui, r, 7., if resp.hovered() { TINT } else { PANEL });
+    let y = r.center().y;
+    icon(ui, pos2(r.left() + 15., y), ic::GIT_FORK, 15., ACCENT);
+    let mut x = r.left() + 29.;
+    if r.width() > 258. {
+        x = ui
+            .painter()
+            .text(
+                pos2(x, y),
+                Align2::LEFT_CENTER,
+                tr!("Common base", "Base commune"),
+                font(12.5, false),
+                MUTED,
+            )
+            .right()
+            + 9.;
+    }
+    let sha = ui.painter().text(
+        pos2(r.right() - 10., y),
+        Align2::RIGHT_CENTER,
+        short(&base.oid),
+        FontId::monospace(12.5),
+        ACCENT,
+    );
+    clip(
+        ui,
+        pos2(x, y),
+        sha.left() - x - 8.,
+        &base.reference,
+        13.,
+        TEXT,
+        true,
+    );
+    resp.clicked()
 }
 
 fn labels(

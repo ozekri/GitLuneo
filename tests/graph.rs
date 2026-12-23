@@ -60,6 +60,7 @@ fn graph_matches_git_ancestry_and_exact_parent_links_under_every_filter() {
     let mut work = Workers::start(&egui::Context::default());
     for limit in [2, 100] {
         let load = Load {
+            comparison: None,
             path: Some(root.path().to_owned()),
             repo: None,
             tips: h.tips.clone(),
@@ -266,4 +267,73 @@ fn explicit_origin_uses_real_tracking_refs_and_keeps_stale_sha_off_the_network()
             .target(),
         Some(first)
     );
+}
+
+#[test]
+fn branch_base_tracks_a_moving_parent_beyond_the_first_page() {
+    use gitluneo::history::base::Comparison;
+    let root = tempfile::tempdir().unwrap();
+    let repo = Repository::init(root.path()).unwrap();
+    let start = node(&repo, "start", 1, &[]);
+    let split = node(&repo, "common on feature", 2, &[start]);
+    let main = node(&repo, "main advanced", 80, &[start]);
+    let parent = node(&repo, "feature advanced", 90, &[split]);
+    let a = node(&repo, "first topic change", 4, &[split]);
+    let b = node(&repo, "second topic change", 5, &[a]);
+    let child = node(&repo, "child of topic", 6, &[b]);
+    let selected = tip("topic", b.to_string());
+    let mut tips = vec![
+        selected.clone(),
+        tip("main", main.to_string()),
+        tip("feature", parent.to_string()),
+        tip("child", child.to_string()),
+    ];
+    tips.push(Tip {
+        name: "topic".into(),
+        oid: a.to_string(),
+        source: Source::Tracking,
+    });
+    let mut h = History::new(tips);
+    h.select(Some(0));
+    let mut work = Workers::start(&egui::Context::default());
+    for (limit, first) in [(1, true), (10, false)] {
+        let job = Load {
+            path: Some(root.path().to_owned()),
+            repo: None,
+            tips: vec![selected.clone()],
+            comparison: if first {
+                Comparison::new(&selected, &h.tips, "main")
+            } else {
+                None
+            },
+            offline: true,
+            limit,
+            account: String::new(),
+            cursors: Default::default(),
+        };
+        let ticket = work.loader.fetch(job, work.port.clone());
+        loop {
+            match work
+                .rx
+                .recv_timeout(std::time::Duration::from_secs(8))
+                .unwrap()
+            {
+                Event::HistoryPart(id, piece) if id == ticket => h.receive(piece, limit),
+                Event::HistoryDone(id, err) if id == ticket => {
+                    assert_eq!(err, None);
+                    break;
+                }
+                _ => {}
+            }
+        }
+        let base = h.base.as_ref().unwrap();
+        assert_eq!(base.reference, "feature");
+        assert_eq!(base.oid, split.to_string());
+        assert!(!base.tied);
+        assert_eq!(h.row_index(&base.oid).is_none(), first);
+        assert_eq!(h.active(), 1);
+    }
+    assert_eq!(h.rows.len(), 4);
+    h.select(Some(1));
+    assert!(h.base.is_none());
 }

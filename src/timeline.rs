@@ -181,13 +181,27 @@ impl App {
             e.revision += 1;
             e.highlight = None;
         }
-        if tips.is_empty() {
+        let comparison = if self.page == Page::Detail && !more {
+            self.tracked.as_ref().and_then(|tip| {
+                gitluneo::history::base::Comparison::new(
+                    tip,
+                    &e.data.tips,
+                    repo.remote
+                        .as_ref()
+                        .map_or("", |r| r.default_branch.as_str()),
+                )
+            })
+        } else {
+            None
+        };
+        if tips.is_empty() && comparison.is_none() {
             return;
         }
         e.loading = true;
         e.problem = None;
         e.ticket = self.work.loader.fetch(
             Load {
+                comparison,
                 repo: repo.remote.as_ref().map(|g| g.full.clone()),
                 path: repo.copies.get(self.copy).map(|l| l.path.clone()),
                 tips,

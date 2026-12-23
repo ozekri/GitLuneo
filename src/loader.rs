@@ -22,6 +22,7 @@ pub fn local_depth(tips: &[Tip]) -> usize {
 }
 
 pub struct Load {
+    pub comparison: Option<crate::history::base::Comparison>,
     pub repo: Option<String>,
     pub path: Option<PathBuf>,
     pub tips: Vec<Tip>,
@@ -170,6 +171,18 @@ impl Load {
                 "Missing refs on this PC: {unavailable}. Refresh the repository.",
                 "{unavailable} référence(s) introuvable(s) sur ce PC. Actualisez le dépôt."
             );
+        }
+        if let Some(request) = &self.comparison
+            && active()
+            && let Some(base) = request.resolve(
+                git.as_ref(),
+                self.repo.as_deref().filter(|_| !self.offline),
+                session,
+                &self.account,
+                &active,
+            )
+        {
+            send(Piece::Base(base));
         }
         Ok(())
     }

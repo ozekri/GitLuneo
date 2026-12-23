@@ -972,3 +972,34 @@ fn notification_switch_retains_pointer_capture_when_the_label_changes() {
     h.frame(vec![]);
     assert!(h.app.prefs.alerts.keep_running && h.ctx.read_response(key).is_some());
 }
+
+#[test]
+fn activity_branch_base_link_highlights_the_shared_commit_only_in_history() {
+    let mut h = Harness::new();
+    h.app.snap.remotes[0].heads.insert("topic".into(), sha(39));
+    h.app.rebuild();
+    h.app.open_change("demo/test", "topic", None);
+    h.app.stop_history();
+    let data = &mut h.app.explorer.data;
+    let commits = (1..=39)
+        .rev()
+        .map(|i| Commit {
+            id: sha(i),
+            parents: if i > 1 { vec![sha(i - 1)] } else { vec![] },
+            ..Default::default()
+        })
+        .collect();
+    data.insert(vec![(sha(39), commits)], 80);
+    data.base = Some(gitluneo::history::base::Base {
+        reference: "origin/main".into(),
+        oid: sha(7),
+        tied: false,
+        limited: false,
+    });
+    h.frame(vec![]);
+    h.click(1050., 317.);
+    assert!(h.app.explorer.has_highlight(&sha(7)));
+    assert_eq!(h.app.explorer.data.rows.len(), 39);
+    assert_eq!(h.app.explorer.data.active(), 1);
+    assert_eq!(h.app.branch_name(), "topic");
+}
