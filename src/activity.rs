@@ -49,6 +49,7 @@ impl App {
                     branch: &c.branch,
                     tip: c.tip.as_deref(),
                     local: None,
+                    viewed: Some(inbox::Viewed::Change(c)),
                 });
             }
         }
@@ -65,6 +66,7 @@ impl App {
                     branch: "",
                     tip: None,
                     local: None,
+                    viewed: None,
                 });
             }
             if matches!(self.feed, Scope::All | Scope::Local) {
@@ -74,6 +76,7 @@ impl App {
                     } else {
                         &l.newest_branch
                     };
+                    let tip = l.heads.get(branch).map(String::as_str);
                     items.push(FeedEvent {
                         at: l.updated,
                         full: r.full(),
@@ -81,8 +84,9 @@ impl App {
                         glyph: ic::GIT_COMMIT,
                         color: MINT,
                         branch,
-                        tip: l.heads.get(branch).map(String::as_str),
+                        tip,
                         local: Some((&r.key, i)),
+                        viewed: tip.map(|id| inbox::Viewed::Local(&l.path, branch, id)),
                     });
                 }
             }
@@ -143,6 +147,9 @@ impl App {
                     )
                 });
                 surface(ui, &response, row, false, BG);
+                if let Some(viewed) = e.viewed {
+                    self.inbox.observe(ui, row, viewed, response.clicked());
+                }
                 if response.clicked() {
                     selected = Some(i);
                 }
@@ -277,6 +284,7 @@ struct FeedEvent<'a> {
     branch: &'a str,
     tip: Option<&'a str>,
     local: Option<(&'a str, usize)>,
+    viewed: Option<inbox::Viewed<'a>>,
 }
 
 // Versions up to 0.4.2 wrote French labels into the activity cache.

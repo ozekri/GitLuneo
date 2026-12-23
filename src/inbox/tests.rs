@@ -67,7 +67,10 @@ fn cold_start_existing_state_reconnect_and_repeat_do_not_raise_alerts() {
     changed.heads.insert("next".into(), "f".repeat(40));
     sync(&mut feed, changed.clone(), false);
     assert_eq!(feed.unread(), 4);
-    assert!(matches!(feed.entries.front().unwrap().kind, Kind::Pull(16)));
+    assert!(matches!(
+        feed.entries.front().unwrap().kind,
+        Kind::Check(CheckId::Pull(16))
+    ));
     sync(&mut feed, changed, false);
     assert_eq!(feed.unread(), 4);
     sync(&mut feed, repo("c", Some(vec![16, 14, 13, 12])), false);
@@ -94,7 +97,7 @@ fn filters_apply_to_feed_queue_and_updates() {
     prefs.alerts.pulls = false;
     feed.record(
         &prefs,
-        Item::new(Kind::Pull(13), "team/tool", "#13", now()),
+        Item::new(Kind::Check(CheckId::Pull(13)), "team/tool", "#13", now()),
         true,
     );
     feed.record(
@@ -197,12 +200,15 @@ fn bounded_history_reset_stale_replies_and_safe_links() {
     assert!(feed.entries[0].lines.is_none());
     assert_eq!(feed.unread(), 0);
     assert!(feed.pending_at().is_none());
-    let mut row = Item::new(Kind::Pull(42), "team/tool", "", now());
+    let mut row = Item::new(Kind::Check(CheckId::Pull(42)), "team/tool", "", now());
     assert_eq!(
         github_link(&row).as_deref(),
         Some("https://github.com/team/tool/pull/42")
     );
-    row.kind = Kind::Failure(614);
+    row.kind = Kind::Check(CheckId::Run {
+        id: 614,
+        attempt: 1,
+    });
     assert_eq!(
         github_link(&row).as_deref(),
         Some("https://github.com/team/tool/actions/runs/614")
@@ -409,4 +415,33 @@ fn legacy_activity_labels_use_the_same_notification_filter() {
     let unknown = Item::new(Kind::Remote("custom".into()), "team/tool", "x", 1);
     assert!(unknown.enabled(&prefs));
     assert_eq!(unknown.label().2, "custom");
+}
+
+#[test]
+fn matching_keeps_checkouts_deletions_and_workflow_attempts_separate() {
+    let mut copy = local("a");
+    let sha = &copy.heads["main"];
+    let item = Item::local(&copy, "main", sha, 42);
+    assert!(Viewed::Local(&copy.path, "main", sha).matches(&item));
+    copy.path = "another-copy".into();
+    assert!(!Viewed::Local(&copy.path, "main", sha).matches(&item));
+    assert!(!Viewed::Remote("team/tool", "main", sha).matches(&item));
+    let mut change = Change {
+        at: 50,
+        full: "team/tool".into(),
+        what: "branch_deleted".into(),
+        branch: "main".into(),
+        tip: Some(sha.clone()),
+    };
+    let deleted = Item::remote(&change);
+    assert!(!Viewed::Remote("team/tool", "main", sha).matches(&deleted));
+    assert!(Viewed::Change(&change).matches(&deleted));
+    change.at += 1;
+    assert!(!Viewed::Change(&change).matches(&deleted));
+    let run = |attempt| CheckId::Run { id: 27, attempt };
+    let check = Item::new(Kind::Check(run(2)), "team/tool", "CI", 42);
+    assert!(!Viewed::Check("team/other", run(2)).matches(&check));
+    assert!(!Viewed::Check("team/tool", run(1)).matches(&check));
+    assert!(!Viewed::Check("team/tool", CheckId::Pull(27)).matches(&check));
+    assert!(Viewed::Check("team/tool", run(2)).matches(&check));
 }

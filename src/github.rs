@@ -475,7 +475,11 @@ impl Api {
         match self.get(repo, "pulls?state=open&per_page=100") {
             Ok(v) => {
                 for p in v.as_array().into_iter().flatten() {
+                    let Some(number) = p["number"].as_u64() else {
+                        continue;
+                    };
                     out.pulls.push(Link {
+                        id: CheckId::Pull(number),
                         title: s(&p["title"]),
                         info: format!(
                             "#{}   {} → {}   {}",
@@ -501,7 +505,12 @@ impl Api {
                     } else {
                         s(&p["conclusion"])
                     };
+                    let Some(id) = p["id"].as_u64() else { continue };
                     out.actions.push(Link {
+                        id: CheckId::Run {
+                            id,
+                            attempt: p["run_attempt"].as_u64().unwrap_or(1),
+                        },
                         title: s(&p["display_title"]),
                         info: format!("{}   {}   {}", s(&p["name"]), s(&p["head_branch"]), status),
                         url: s(&p["html_url"]),

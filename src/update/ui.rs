@@ -339,6 +339,13 @@ impl App {
         self.inbox.release(&self.prefs, self.updates.version());
     }
     pub(crate) fn update_dialog(&mut self, ctx: &Context) {
+        if self.updates.modal()
+            && matches!(self.updates.phase, Phase::Idle)
+            && ctx.input(|i| i.focused)
+            && let Some(tag) = self.updates.version()
+        {
+            self.inbox.opened_release(ctx, tag);
+        }
         self.updates.show(ctx, self.running.is_none());
     }
     pub(crate) fn update_settings(&mut self, ui: &mut Ui, r: Rect) {

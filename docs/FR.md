@@ -88,6 +88,8 @@ Les opérations GitHub nécessitent les droits adaptés. Le push et la suppressi
 
 Clique sur la cloche ou sur la lune près de l’heure Windows. La lune devient dorée quand une nouveauté arrive. Clique sur un événement pour ouvrir l’historique de la branche, la pull request, le workflow en échec ou la mise à jour. Les flèches et Entrée permettent de naviguer. Échap ferme le mini-tableau. Un double-clic sur la lune ouvre la fenêtre principale.
 
+Dans la fenêtre active, un clic sur un événement le marque comme lu. Il suffit aussi de laisser sa ligne entièrement visible pendant 600 ms dans **Activité**, **Branches**, l’historique d’une branche ou **PR & Actions**. Les lignes filtrées ou hors champ restent non lues. La lune reprend sa couleur habituelle dès que tu as lu la dernière notification.
+
 Dans **Réglages → Notifications**, choisis les types d’événements et les alertes Windows. **Favoris uniquement** filtre le mini-tableau, les alertes et les vérifications facultatives de workflows. Tous les dépôts continuent de se synchroniser. Les mises à jour de GitLuneo ont leur propre interrupteur.
 
 Les alertes sont regroupées quand l’appli est en arrière-plan. Par défaut, elles masquent les noms des dépôts, des branches et des workflows. **Afficher les détails** peut rendre ces noms visibles dans l’historique des notifications Windows ou sur l’écran verrouillé. **Envoyer un test** permet de vérifier tes réglages. Windows peut masquer les alertes.

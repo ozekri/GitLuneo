@@ -25,7 +25,12 @@ impl Harness {
         this
     }
     fn frame(&mut self, events: Vec<Input>) {
+        self.input(events, None, true);
+    }
+    fn input(&mut self, events: Vec<Input>, time: Option<f64>, focused: bool) {
         let raw = RawInput {
+            time,
+            focused,
             screen_rect: Some(rect(0., 0., 1250., 810.)),
             events,
             ..Default::default()
@@ -1003,3 +1008,5 @@ fn activity_branch_base_link_highlights_the_shared_commit_only_in_history() {
     assert_eq!(h.app.explorer.data.active(), 1);
     assert_eq!(h.app.branch_name(), "topic");
 }
+
+mod read;

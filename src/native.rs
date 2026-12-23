@@ -827,6 +827,9 @@ impl ApplicationHandler<Wake> for Loop {
             }
             return;
         }
+        if matches!(event, WindowEvent::Focused(false)) {
+            d.app.inbox.interrupt_reading();
+        }
         let response = d.input.on_window_event(&d.window, &event);
         if matches!(event, WindowEvent::Resized(_)) && !d.hidden {
             if d.window.is_minimized() == Some(true) {

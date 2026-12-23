@@ -524,6 +524,13 @@ impl App {
                         if res.clicked() {
                             action = Some((i, is_local));
                         }
+                        let opened = action == Some((i, is_local))
+                            || (!is_local && open_origin == Some(i) && b.tracking.is_none());
+                        if let Some(viewed) =
+                            inbox::Viewed::commit(repo, self.copy, is_local, &b.name, sha)
+                        {
+                            self.inbox.observe(ui, row, viewed, opened);
+                        }
                     } else {
                         txt(ui, pos2(p, cy), "—", 15., DIM);
                     }
@@ -608,6 +615,7 @@ impl App {
         }
     }
     fn check_rows(&mut self, ui: &mut Ui, r: Rect) {
+        let mut open = None;
         match &self.checks {
             None => empty(
                 ui,
@@ -673,8 +681,17 @@ impl App {
                         };
                         let click = hit(ui, row, ("link", i));
                         surface(ui, &click, row, false, BG);
-                        if click.clicked() && item.url.starts_with("https://github.com/") {
-                            self.open(item.url.clone());
+                        let opened = click.clicked() && item.url.starts_with("https://github.com/");
+                        if pr || item.failed {
+                            self.inbox.observe(
+                                ui,
+                                row,
+                                inbox::Viewed::Check(&self.selection, item.id),
+                                opened,
+                            );
+                        }
+                        if opened {
+                            open = Some(item.url.clone());
                         }
                         let cy = row.center().y;
                         let (glyph, c) = if pr {
@@ -713,6 +730,9 @@ impl App {
                     },
                 );
             }
+        }
+        if let Some(url) = open {
+            self.open(url);
         }
     }
 

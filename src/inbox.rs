@@ -3,6 +3,8 @@ use super::*;
 use gitluneo::github::{FailurePage, Preview};
 use std::collections::{HashSet, VecDeque};
 
+mod read;
+pub(super) use read::Viewed;
 mod settings;
 #[cfg(test)]
 mod tests;
@@ -20,8 +22,7 @@ const COOLDOWN: Duration = Duration::from_secs(30);
 pub(super) enum Kind {
     Remote(String),
     Local(PathBuf),
-    Pull(u64),
-    Failure(u64),
+    Check(CheckId),
     Release,
 }
 
@@ -30,6 +31,7 @@ pub(super) struct Item {
     id: u64,
     at: i64,
     unread: bool,
+    exposure: read::Exposure,
     kind: Kind,
     key: String,
     project: String,
@@ -44,6 +46,7 @@ impl Item {
             id: 0,
             at,
             unread: false,
+            exposure: Default::default(),
             kind,
             key: project.to_ascii_lowercase(),
             project: project.to_owned(),
@@ -89,8 +92,8 @@ impl Item {
         }
         match &self.kind {
             Kind::Local(_) => a.local,
-            Kind::Pull(_) => a.pulls,
-            Kind::Failure(_) => a.failures,
+            Kind::Check(CheckId::Pull(_)) => a.pulls,
+            Kind::Check(CheckId::Run { .. }) => a.failures,
             Kind::Remote(what) if activity::is_push(what) => a.pushes,
             Kind::Remote(_) => a.branches,
             Kind::Release => a.releases,
@@ -101,12 +104,12 @@ impl Item {
         match &self.kind {
             Kind::Remote(what) => activity::activity_label(what),
             Kind::Local(_) => (ic::GIT_COMMIT, ACCENT, tr!("Local commit", "Commit local")),
-            Kind::Pull(_) => (
+            Kind::Check(CheckId::Pull(_)) => (
                 ic::GIT_PULL_REQUEST,
                 palette(1),
                 tr!("New pull request", "Nouvelle pull request"),
             ),
-            Kind::Failure(_) => (
+            Kind::Check(CheckId::Run { .. }) => (
                 ic::X_CIRCLE,
                 RED,
                 tr!("Workflow failed", "Échec du workflow"),
@@ -132,6 +135,7 @@ impl Item {
 #[derive(Default)]
 pub(super) struct Inbox {
     entries: VecDeque<Item>,
+    reading: bool,
     serial: u64,
     // Group bursts from a single sync without delaying the moon indicator.
     pending: Option<(u64, Instant)>,
@@ -209,14 +213,24 @@ impl Inbox {
                 "feat/reverb",
                 None,
             ),
-            (Kind::Failure(31), "atelier/audio-core", "Windows", None),
+            (
+                Kind::Check(CheckId::Run { id: 31, attempt: 1 }),
+                "atelier/audio-core",
+                "Windows",
+                None,
+            ),
             (
                 Kind::Local(PathBuf::from("Sonate")),
                 "atelier/sonate",
                 "feat/mixer",
                 Some((84, 21)),
             ),
-            (Kind::Pull(42), "atelier/palette", "#42", None),
+            (
+                Kind::Check(CheckId::Pull(42)),
+                "atelier/palette",
+                "#42",
+                None,
+            ),
             (
                 Kind::Remote("branch_updated".into()),
                 "atelier/sonate",
@@ -392,7 +406,12 @@ impl Inbox {
             for (project, number) in delta.pulls {
                 self.record(
                     prefs,
-                    Item::new(Kind::Pull(number), &project, &format!("#{number}"), now()),
+                    Item::new(
+                        Kind::Check(CheckId::Pull(number)),
+                        &project,
+                        &format!("#{number}"),
+                        now(),
+                    ),
                     true,
                 );
             }
@@ -430,6 +449,9 @@ impl App {
             return;
         }
         self.inbox.sleeping = sleeping;
+        if sleeping {
+            self.inbox.interrupt_reading();
+        }
         let _ = self.work.disk.send(Task::Background(sleeping));
         if !sleeping && matches!(self.page, Page::Graph | Page::Detail) {
             self.compare();
@@ -503,7 +525,7 @@ impl App {
                 }
             }
             Kind::Remote(_) => self.open_change(&item.project, &item.detail, item.oid.as_deref()),
-            Kind::Pull(_) | Kind::Failure(_) => {
+            Kind::Check(_) => {
                 if let Some(url) = github_link(&item) {
                     self.open(url);
                 }
@@ -515,8 +537,8 @@ impl App {
 fn github_link(item: &Item) -> Option<String> {
     gitluneo::ops::valid_repo(&item.project).ok()?;
     let suffix = match item.kind {
-        Kind::Pull(n) => format!("pull/{n}"),
-        Kind::Failure(n) => format!("actions/runs/{n}"),
+        Kind::Check(CheckId::Pull(n)) => format!("pull/{n}"),
+        Kind::Check(CheckId::Run { id, .. }) => format!("actions/runs/{id}"),
         _ => return None,
     };
     Some(format!("https://github.com/{}/{suffix}", item.project))

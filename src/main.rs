@@ -358,13 +358,19 @@ impl App {
         if self.updates.closing() {
             return;
         }
+        let modal = self.has_modal();
+        self.inbox.begin_reading(
+            ctx.input(|i| i.focused)
+                && self.accounts.is_none()
+                && self.new_branch.is_none()
+                && !modal,
+        );
         if self.accounts.is_some() {
             self.account_screen(ctx);
             #[cfg(feature = "qa")]
             self.probe(ctx);
             return;
         }
-        let modal = self.has_modal();
         if !modal
             && self.new_branch.is_none()
             && ctx.input_mut(|i| i.consume_key(Modifiers::CTRL, Key::B))
@@ -510,6 +516,7 @@ impl App {
         {
             self.stop_history();
         }
+        self.inbox.finish_reading(ctx);
         self.creation(ctx);
         self.actions(ctx);
         self.inspect_commit(ctx);

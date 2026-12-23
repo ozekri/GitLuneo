@@ -368,8 +368,15 @@ pub struct Commit {
     pub at: i64,
 }
 
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum CheckId {
+    Pull(u64),
+    Run { id: u64, attempt: u64 },
+}
+
 #[derive(Debug, Clone)]
 pub struct Link {
+    pub id: CheckId,
     pub title: String,
     pub info: String,
     pub url: String,

@@ -1,5 +1,11 @@
 # Changelog
 
+## 0.5.3
+
+- The tray moon and bell now clear the corresponding notification when you open an activity or keep it fully visible for 600 ms in the focused window. Other unseen alerts stay unread.
+- The same rule applies to branch tips, commits in branch history, pull requests and failed workflow attempts. Opening the update dialog acknowledges the displayed version.
+- Reading takes place in memory and pauses when the app is hidden, minimized or out of focus.
+
 ## 0.5.2
 
 - Find the closest shared commit in branch history, including when a branch splits from another feature branch. Select the comparison in the toolbar to locate the marked commit without hiding older history.

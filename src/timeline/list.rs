@@ -464,6 +464,19 @@ impl App {
                     row
                 };
                 let response = hit(ui, hitbox, ("commit", &line.id));
+                if !graph
+                    && let Some(tip) = &self.tracked
+                    && (tip.source == Source::Pc || tip.online())
+                    && let Some(viewed) = inbox::Viewed::commit(
+                        repo,
+                        self.copy,
+                        tip.source == Source::Pc,
+                        &tip.name,
+                        &line.id,
+                    )
+                {
+                    self.inbox.observe(ui, row, viewed, response.clicked());
+                }
                 let selected = e.highlight.as_ref() == Some(&line.id);
                 let over = response.hovered();
                 if selected || over {

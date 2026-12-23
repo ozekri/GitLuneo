@@ -133,7 +133,15 @@ impl Inbox {
             {
                 self.record(
                     prefs,
-                    Item::new(Kind::Failure(run.id), &full, &run.workflow, run.at),
+                    Item::new(
+                        Kind::Check(CheckId::Run {
+                            id: run.id,
+                            attempt: run.attempt,
+                        }),
+                        &full,
+                        &run.workflow,
+                        run.at,
+                    ),
                     true,
                 );
             }
