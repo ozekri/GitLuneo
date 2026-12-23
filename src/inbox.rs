@@ -91,17 +91,15 @@ impl Item {
             Kind::Local(_) => a.local,
             Kind::Pull(_) => a.pulls,
             Kind::Failure(_) => a.failures,
-            Kind::Remote(what) => match what.as_str() {
-                "branch_updated" | "Branche mise à jour" | "update" => a.pushes,
-                _ => a.branches,
-            },
+            Kind::Remote(what) if activity::is_push(what) => a.pushes,
+            Kind::Remote(_) => a.branches,
             Kind::Release => a.releases,
         }
     }
 
     fn label(&self) -> (&'static str, C, &str) {
         match &self.kind {
-            Kind::Remote(what) => extra::activity_label(what),
+            Kind::Remote(what) => activity::activity_label(what),
             Kind::Local(_) => (ic::GIT_COMMIT, ACCENT, tr!("Local commit", "Commit local")),
             Kind::Pull(_) => (
                 ic::GIT_PULL_REQUEST,
@@ -147,7 +145,6 @@ pub(super) struct Inbox {
     pub test_alert: bool,
     pub hide: bool,
     pub tray_available: bool,
-    pub popup_open: bool,
     pub sleeping: bool,
 }
 
@@ -371,39 +368,33 @@ impl Inbox {
         connecting: bool,
     ) {
         self.connected = !prefs.offline;
-        let announce = !connecting && snap.synced != 0 && snap.login == login;
-        let mut pulls = Vec::new();
-        if announce && prefs.alerts.pulls {
-            let previous: HashMap<_, _> =
-                snap.remotes.iter().map(|r| (r.full.as_str(), r)).collect();
-            for repo in &remotes {
-                let Some(before) = previous
-                    .get(repo.full.as_str())
-                    .and_then(|r| r.recent_pulls.as_ref())
-                else {
-                    continue;
-                };
-                let highest = before.iter().copied().max().unwrap_or(0);
-                if let Some(numbers) = &repo.recent_pulls {
-                    for &number in numbers.iter().rev().filter(|&&n| n > highest) {
-                        pulls.push(Item::new(
-                            Kind::Pull(number),
-                            &repo.full,
-                            &format!("#{number}"),
-                            now(),
-                        ));
-                    }
-                }
-            }
-        }
-        let added = snap.replace_remote(login, remotes);
+        let delta = snap.replace_remote(login, remotes);
         self.restrict(prefs, snap);
-        if announce {
-            for change in snap.changes[..added].iter().rev() {
-                self.record(prefs, Item::remote(change), true);
-            }
-            for item in pulls {
-                self.record(prefs, item, true);
+        if !connecting {
+            self.announce(prefs, snap, delta);
+        }
+    }
+
+    pub fn refresh_remote(&mut self, prefs: &Settings, snap: &mut Snapshot, next: Remote) -> bool {
+        let Some(delta) = snap.refresh_remote(next) else {
+            return false;
+        };
+        self.connected = !prefs.offline;
+        self.announce(prefs, snap, delta);
+        true
+    }
+
+    fn announce(&mut self, prefs: &Settings, snap: &Snapshot, delta: RemoteDelta) {
+        for change in snap.changes[..delta.added].iter().rev() {
+            self.record(prefs, Item::remote(change), true);
+        }
+        if prefs.alerts.pulls {
+            for (project, number) in delta.pulls {
+                self.record(
+                    prefs,
+                    Item::new(Kind::Pull(number), &project, &format!("#{number}"), now()),
+                    true,
+                );
             }
         }
     }
@@ -447,7 +438,7 @@ impl App {
 
     pub(super) fn alerts_changed(&mut self) {
         self.inbox.restrict(&self.prefs, &self.snap);
-        self.save();
+        self.save_settings();
     }
 
     fn preview_rows(&mut self, ids: &[u64]) {
@@ -501,31 +492,14 @@ impl App {
         match item.kind {
             Kind::Release => self.updates.show_offer(),
             Kind::Local(path) => {
-                let Some((repo, copy)) =
-                    self.repos
-                        .iter()
-                        .find(|r| r.key == item.key)
-                        .and_then(|repo| {
-                            repo.copies
-                                .iter()
-                                .position(|l| l.path == path)
-                                .map(|copy| (repo.clone(), copy))
-                        })
-                else {
-                    return;
-                };
-                self.select(repo.key.clone());
-                self.copy = copy;
-                self.compare();
-                if let Some(b) = self
-                    .current_branches
+                // Copies may have moved since the notification was received.
+                if let Some(copy) = self
+                    .repos
                     .iter()
-                    .find(|b| b.name == item.detail && b.local.is_some())
-                    .cloned()
+                    .find(|r| r.key == item.key)
+                    .and_then(|repo| repo.copies.iter().position(|l| l.path == path))
                 {
-                    self.history_for(&repo, &b, true);
-                } else {
-                    self.show_graph(&repo, Page::Activity, None);
+                    self.open_local_change(item.key, copy, &item.detail);
                 }
             }
             Kind::Remote(_) => self.open_change(&item.project, &item.detail, item.oid.as_deref()),

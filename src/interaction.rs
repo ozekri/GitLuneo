@@ -97,7 +97,6 @@ fn filter_switch_and_search() {
 fn failed_refresh_keeps_existing_data() {
     let mut h = Harness::new();
     h.app.prefs.offline = false;
-    h.app.due = Instant::now() + Duration::from_secs(600);
     h.app.work.port.send(Event::Sync(Err("hors ligne".into())));
     h.frame(vec![]);
     assert_eq!(h.app.warning, "hors ligne");
@@ -888,7 +887,7 @@ fn privacy_defaults_to_read_only_and_revocation_can_be_cancelled() {
             .unwrap()
             .contains(&fake)
     );
-    assert!(!h.app.busy);
+    assert!(!h.app.refresh.busy);
     h.click(396., 649.);
     assert!(h.app.accounts.is_none());
     h.click(1125., 288.);

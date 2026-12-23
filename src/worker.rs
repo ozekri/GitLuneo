@@ -39,9 +39,11 @@ pub enum Task {
     Compare(String, PathBuf, Vec<(String, String, String)>),
     Create(PathBuf, String, String),
 }
+pub type SyncResult = Result<(String, Vec<Remote>, bool), String>;
+
 pub enum Event {
     Accounts(Result<Vec<String>, String>, bool),
-    Sync(Result<(String, Vec<Remote>, bool), String>),
+    Sync(SyncResult),
     AccessChanged(Result<bool, String>),
     Focus(String, Result<Remote, String>),
     Scan(Vec<PathBuf>, Vec<Local>, usize, usize),

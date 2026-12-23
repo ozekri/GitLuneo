@@ -49,6 +49,21 @@ impl Editor {
         }
         candidates.into_iter().find(|p| p.is_file())
     }
+    /// Resolve before changing branches or cloning, then launch that exact binary.
+    pub fn resolve(self) -> Result<InstalledEditor> {
+        self.find().map(InstalledEditor).with_context(|| {
+            tr_format!(
+                "{} not found. Check your PATH.",
+                "{} est introuvable. Vérifiez le PATH.",
+                self.label()
+            )
+        })
+    }
+}
+
+pub struct InstalledEditor(PathBuf);
+
+impl InstalledEditor {
     pub fn open(self, path: &Path) -> Result<()> {
         ensure!(
             path.is_absolute() && path.is_dir(),
@@ -57,13 +72,7 @@ impl Editor {
                 "Le dossier du dépôt est introuvable."
             )
         );
-        let Some(exe) = self.find() else {
-            tr_bail!(
-                "Can't find {}. Add its bin folder to PATH.",
-                "{} introuvable. Ajoutez son dossier bin au PATH.",
-                self.label()
-            );
-        };
+        let exe = self.0;
         Command::new(&exe)
             .current_dir(
                 exe.parent()

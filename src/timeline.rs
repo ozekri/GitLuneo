@@ -365,6 +365,24 @@ impl App {
         );
     }
 
+    /// Both activity views must select the checkout before comparing its branches.
+    pub(super) fn open_local_change(&mut self, key: String, copy: usize, name: &str) {
+        self.select_copy(key, copy);
+        let Some(repo) = self.current().cloned() else {
+            self.page = Page::Activity;
+            return;
+        };
+        let branches = self.current_branches.clone();
+        if let Some(b) = branches
+            .iter()
+            .find(|b| b.name == name && b.local.is_some())
+        {
+            self.history_for(&repo, b, true);
+        } else {
+            self.show_graph(&repo, Page::Activity, None);
+        }
+    }
+
     pub fn open_change(&mut self, full: &str, name: &str, tip: Option<&str>) {
         self.select(full.to_ascii_lowercase());
         let Some(repo) = self.current().cloned() else {
@@ -375,7 +393,7 @@ impl App {
             self.show_graph(&repo, Page::Activity, None);
             return;
         }
-        let branches = repo.branches(self.copy);
+        let branches = self.current_branches.clone();
         if let Some(b) = branches
             .iter()
             .find(|b| b.name == name && b.remote.is_some())

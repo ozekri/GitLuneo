@@ -2,7 +2,7 @@ use super::*;
 impl App {
     pub fn toggle_sidebar(&mut self) {
         self.prefs.compact = !self.prefs.compact;
-        self.save();
+        self.save_settings();
     }
     pub fn sidebar(&mut self, ui: &mut Ui, r: Rect) {
         fill(ui, r, 0., SIDE);
@@ -200,7 +200,7 @@ impl App {
             (tr!("Local mode", "Mode local"), DIM)
         } else if self.prefs.offline {
             (tr!("Paused", "En pause"), DIM)
-        } else if self.busy {
+        } else if self.refresh.busy {
             (tr!("Syncing", "Synchronisation"), BLUE)
         } else if !self.warning.is_empty() {
             (tr!("Review", "À vérifier"), GOLD)
@@ -340,7 +340,7 @@ impl App {
             tr!("Local mode", "Mode local").to_owned()
         } else if self.prefs.offline {
             tr!("GitHub paused", "GitHub en pause").to_owned()
-        } else if self.busy {
+        } else if self.refresh.busy {
             tr!("Syncing…", "Synchronisation…").into()
         } else if self.snap.synced == 0 {
             tr!("Waiting for GitHub", "En attente de GitHub").into()
@@ -603,7 +603,7 @@ impl App {
         separator(ui, pos2(x, head + 20.), pos2(table.right(), head + 20.));
         let area = Rect::from_min_max(pos2(x + 1., head + 21.), table.max - vec2(1., 6.));
         if v.is_empty() {
-            if self.busy && self.repos.is_empty() {
+            if self.refresh.busy && self.repos.is_empty() {
                 empty(
                     ui,
                     area,

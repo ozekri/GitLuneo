@@ -65,8 +65,8 @@ impl App {
             || (self.page == Page::Detail
                 && ((self.tab == Tab::History && history_busy)
                     || (self.tab == Tab::Checks && self.checks.is_none())))
-            || self.busy
-            || self.scanning;
+            || self.refresh.busy
+            || self.refresh.scanning;
         if waiting && t.as_secs() < 45 {
             return;
         }

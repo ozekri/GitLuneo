@@ -230,12 +230,7 @@ impl App {
                             let counts =
                                 entry.lines.filter(|s| matches!(s, LineStats::Known { .. }));
                             let subtitle = match &entry.kind {
-                                Kind::Remote(what)
-                                    if matches!(
-                                        what.as_str(),
-                                        "branch_updated" | "update" | "Branche mise à jour"
-                                    ) =>
-                                {
+                                Kind::Remote(what) if activity::is_push(what) => {
                                     format!("GitHub   {}", entry.detail)
                                 }
                                 Kind::Local(_) => format!("Local   {}", entry.detail),
@@ -261,7 +256,7 @@ impl App {
                 fill(ui, foot, 0., SIDE);
                 separator(ui, foot.left_top(), foot.right_top());
                 let cy = foot.center().y;
-                let (symbol, color, status) = if self.busy || self.scanning {
+                let (symbol, color, status) = if self.refresh.busy || self.refresh.scanning {
                     (
                         ic::ARROW_CLOCKWISE,
                         ACCENT,

@@ -385,7 +385,7 @@ impl App {
             if auto {
                 self.updates.start(ui.ctx())
             }
-            self.save();
+            self.save_settings();
         }
     }
 }

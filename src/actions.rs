@@ -182,9 +182,11 @@ impl App {
             );
             return;
         }
-        if let Job::Open(e, ..) | Job::Clone(e, ..) = &job {
+        if let Job::Open(e, ..) | Job::Clone(e, ..) = &job
+            && self.prefs.editor != *e
+        {
             self.prefs.editor = *e;
-            self.save();
+            self.save_settings();
         }
         // Refresh only the affected clone and/or remote after the command.
         let local = match &job {
@@ -204,17 +206,11 @@ impl App {
                 match job {
                     Job::Run(plan) => plan.execute(&account),
                     Job::Open(e, path, switch) => {
-                        if e.find().is_none() {
-                            tr_bail!(
-                                "{} not found. Check your PATH.",
-                                "{} est introuvable. Vérifiez le PATH.",
-                                e.label()
-                            );
-                        }
+                        let editor = e.resolve()?;
                         if let Some(plan) = switch {
                             plan.execute(&account)?;
                         }
-                        e.open(&path)?;
+                        editor.open(&path)?;
                         Ok(tr_format!(
                             "Requested to open in {}",
                             "Ouverture demandée dans {}",
@@ -222,13 +218,7 @@ impl App {
                         ))
                     }
                     Job::Clone(e, full, head) => {
-                        if e.find().is_none() {
-                            tr_bail!(
-                                "{} not found. Check your PATH.",
-                                "{} est introuvable. Vérifiez le PATH.",
-                                e.label()
-                            );
-                        }
+                        let editor = e.resolve()?;
                         let Some(parent) = rfd::FileDialog::new()
                             .set_title(tr!(
                                 "Choose a parent folder for the new clone",
@@ -240,7 +230,7 @@ impl App {
                         };
                         let path = editor::clone_for_editor(&account, &full, &head, &parent)?;
                         out.send(Event::Folder(path.clone()));
-                        e.open(&path)?;
+                        editor.open(&path)?;
                         Ok(tr_format!(
                             "Cloned “{}” and opened it in {}",
                             "« {} » clonée et ouverte dans {}",
@@ -325,7 +315,7 @@ impl App {
             )
         });
         if old_editor != self.prefs.editor {
-            self.save();
+            self.save_settings();
         }
         if modal.should_close() {
             return;

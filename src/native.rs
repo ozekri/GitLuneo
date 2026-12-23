@@ -544,9 +544,6 @@ impl Loop {
     fn dismiss(&mut self) {
         self.popup = None;
         self.next_popup = None;
-        if let Some(d) = &mut self.desktop {
-            d.app.inbox.popup_open = false;
-        }
     }
 
     fn quit(&mut self, events: &ActiveEventLoop) {
@@ -586,7 +583,6 @@ impl Loop {
         };
         match Popup::new(events, self.proxy.clone(), d, anchor) {
             Ok(popup) => {
-                d.app.inbox.popup_open = true;
                 self.popup = Some(popup);
                 self.paint_popup();
             }
@@ -710,7 +706,7 @@ impl Loop {
             tray.remove();
         }
         let quiet = app.accounts.is_some()
-            || app.inbox.popup_open
+            || self.popup.is_some()
             || (!app.inbox.sleeping && d.window.has_focus());
         let test = app.inbox.test_alert;
         if let Some(body) = app.inbox.balloon(&app.prefs, quiet, Instant::now()) {

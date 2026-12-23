@@ -1,6 +1,6 @@
 use serde::{Deserialize, Serialize};
 use std::{
-    collections::{BTreeMap, HashMap, HashSet},
+    collections::{BTreeMap, HashSet},
     path::PathBuf,
 };
 
@@ -88,7 +88,6 @@ pub struct Local {
     pub updated: i64,
     pub heads: BTreeMap<String, String>,
     pub tracking: BTreeMap<String, String>,
-    pub git_dir: PathBuf,
 }
 
 #[derive(Clone, Default, Debug, Serialize, Deserialize)]
@@ -111,58 +110,8 @@ pub struct Change {
     pub tip: Option<String>,
 }
 
-impl Snapshot {
-    /// Returns the number of new events prepended, without relying on clock resolution.
-    pub fn replace_remote(&mut self, login: String, remotes: Vec<Remote>) -> usize {
-        let at = now();
-        let mut added = 0;
-        if self.login != login {
-            self.changes.clear();
-        } else if self.synced != 0 {
-            let previous: HashMap<_, _> = self.remotes.iter().map(|r| (&r.full, r)).collect();
-            let mut changes = vec![];
-            for repo in &remotes {
-                let mut push = |b: &str, what: &str| {
-                    changes.push(Change {
-                        at,
-                        full: repo.full.clone(),
-                        branch: b.to_owned(),
-                        what: what.to_owned(),
-                        tip: repo
-                            .heads
-                            .get(b)
-                            .or_else(|| previous.get(&repo.full).and_then(|r| r.heads.get(b)))
-                            .cloned(),
-                    })
-                };
-                if let Some(old) = previous.get(&repo.full) {
-                    for (name, oid) in &repo.heads {
-                        match old.heads.get(name) {
-                            None => push(name, "branch_created"),
-                            Some(before) if before != oid => push(name, "branch_updated"),
-                            _ => (),
-                        }
-                    }
-                    for name in old.heads.keys().filter(|n| !repo.heads.contains_key(*n)) {
-                        push(name, "branch_deleted");
-                    }
-                } else {
-                    push("", "repository_added");
-                }
-            }
-            added = changes.len().min(500);
-            let visible: HashSet<_> = remotes.iter().map(|r| r.full.as_str()).collect();
-            changes.append(&mut self.changes);
-            changes.retain(|c| visible.contains(c.full.as_str()));
-            changes.truncate(500);
-            self.changes = changes;
-        }
-        self.login = login;
-        self.synced = at;
-        self.remotes = remotes;
-        added
-    }
-}
+mod activity;
+pub use activity::RemoteDelta;
 
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub enum State {
@@ -315,7 +264,6 @@ pub fn merge(snapshot: &Snapshot) -> Vec<Repo> {
                 key,
                 owner: owner.into(),
                 name: name.into(),
-                updated: r.pushed,
                 remote: Some(r.clone()),
                 ..Default::default()
             },
@@ -339,13 +287,37 @@ pub fn merge(snapshot: &Snapshot) -> Vec<Repo> {
                 }),
             ..Default::default()
         });
-        repo.updated = repo.updated.max(l.updated);
         repo.copies.push(l.clone());
     }
-    for repo in repos.values_mut() {
+    let mut out: Vec<_> = repos.into_values().collect();
+    for repo in &mut out {
+        repo.index();
+    }
+    out.sort_by(Repo::order);
+    out
+}
+
+impl Repo {
+    pub fn order(&self, other: &Self) -> std::cmp::Ordering {
+        other
+            .updated
+            .cmp(&self.updated)
+            .then_with(|| self.key.cmp(&other.key))
+    }
+
+    /// The account and local copies stay the same during a targeted refresh.
+    pub fn refresh(&mut self, remote: &Remote) {
+        debug_assert_eq!(self.full(), remote.full);
+        self.remote = Some(remote.clone());
+        self.index();
+    }
+
+    fn index(&mut self) {
+        self.updated = self.remote.as_ref().map_or(0, |r| r.pushed);
+        self.attention = false;
         let mut names = HashSet::new();
-        let mut search = repo.key.clone();
-        if let Some(r) = &repo.remote {
+        let mut search = self.key.clone();
+        if let Some(r) = &self.remote {
             names.extend(r.heads.keys());
             for name in r.heads.keys() {
                 search.push_str(" origin/");
@@ -353,28 +325,26 @@ pub fn merge(snapshot: &Snapshot) -> Vec<Repo> {
             }
             search.push_str(&format!(" {}", r.language));
         }
-        for l in &repo.copies {
+        for l in &self.copies {
+            self.updated = self.updated.max(l.updated);
             names.extend(l.heads.keys());
             names.extend(l.tracking.keys());
             for name in l.tracking.keys() {
                 search.push_str(" origin/");
                 search.push_str(name);
             }
-            repo.attention |= l.modified.unwrap_or(0) > 0
+            self.attention |= l.modified.unwrap_or(0) > 0
                 || l.heads
                     .iter()
-                    .any(|(b, id)| repo.remote.as_ref().and_then(|r| r.heads.get(b)) != Some(id));
+                    .any(|(b, id)| self.remote.as_ref().and_then(|r| r.heads.get(b)) != Some(id));
         }
-        repo.branch_count = names.len();
+        self.branch_count = names.len();
         for n in names {
             search.push(' ');
             search.push_str(n);
         }
-        repo.search = search.to_lowercase();
+        self.search = search.to_lowercase();
     }
-    let mut out: Vec<_> = repos.into_values().collect();
-    out.sort_by_key(|r| std::cmp::Reverse(r.updated));
-    out
 }
 
 #[derive(Debug, Default, Clone, Copy, PartialEq, Eq)]

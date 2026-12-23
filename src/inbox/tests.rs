@@ -220,7 +220,10 @@ fn keyboard_open_routes_to_exact_remote_and_local_branch() {
     remote.heads.insert("secret-feature".into(), "9".repeat(40));
     let local = local("f");
     app.snap.remotes.push(remote);
-    app.snap.locals.push(local.clone());
+    let mut other = local.clone();
+    other.path = "other-checkout".into();
+    other.heads.insert("main".into(), "c".repeat(40));
+    app.snap.locals.extend([other, local.clone()]);
     app.rebuild();
     app.inbox.record(&app.prefs, item(), true);
     let mut action = None;
@@ -253,6 +256,7 @@ fn keyboard_open_routes_to_exact_remote_and_local_branch() {
         true,
     );
     app.follow_notice(app.inbox.entries[0].id);
+    assert_eq!(app.copy, 1);
     assert_eq!(app.branch_name(), "main");
     assert_eq!(app.tracked.as_ref().unwrap().source, Source::Pc);
     assert_eq!(app.tracked.as_ref().unwrap().oid, "f".repeat(40));
@@ -320,4 +324,89 @@ fn the_update_row_always_opens_the_current_offer() {
     feed.release(&prefs, None);
     assert!(feed.entries.is_empty());
     assert_eq!(feed.unread(), 0);
+}
+
+#[test]
+fn targeted_refresh_matches_full_activity_without_replaying_or_advancing_sync() {
+    let prefs = Settings::default();
+    let mut old = repo("a", Some(vec![5]));
+    old.heads.insert("gone".into(), "c".repeat(40));
+    let mut new = repo("b", Some(vec![7, 6, 5]));
+    new.heads.insert("topic".into(), "f".repeat(40));
+    let mut full = Snapshot {
+        login: "team".into(),
+        synced: 17,
+        remotes: vec![
+            old,
+            Remote {
+                full: "team/other".into(),
+                ..Default::default()
+            },
+        ],
+        ..Default::default()
+    };
+    let mut one = full.clone();
+    let mut all_feed = Inbox::default();
+    let mut feed = Inbox::default();
+    let other = full.remotes[1].clone();
+    all_feed.replace_remote(
+        &prefs,
+        &mut full,
+        "team".into(),
+        vec![new.clone(), other.clone()],
+        false,
+    );
+    assert!(feed.refresh_remote(&prefs, &mut one, new.clone()));
+    assert_eq!(one.synced, 17);
+    assert_eq!(one.remotes, full.remotes);
+    assert_eq!(one.remotes[1], other);
+    let events = |f: &Inbox| {
+        f.entries
+            .iter()
+            .map(|e| (e.project.clone(), e.detail.clone(), e.oid.clone(), e.unread))
+            .collect::<Vec<_>>()
+    };
+    assert_eq!(events(&feed), events(&all_feed));
+    assert_eq!(feed.unread(), 5);
+    assert_eq!(one.changes[2].tip, Some("c".repeat(40)));
+    assert!(!feed.refresh_remote(&prefs, &mut one, new));
+    assert!(!feed.refresh_remote(&prefs, &mut one, Remote::default()));
+    assert_eq!(feed.unread(), 5);
+}
+
+#[test]
+fn focused_updates_respect_both_caps_and_missing_pull_baseline() {
+    let mut feed = Inbox::default();
+    let prefs = Settings::default();
+    let mut snap = Snapshot {
+        synced: 1,
+        remotes: vec![repo("a", None)],
+        ..Default::default()
+    };
+    let mut r = repo("a", Some(vec![1]));
+    for i in 0..550 {
+        r.heads.insert(format!("branch-{i}"), "b".repeat(40));
+    }
+    assert!(feed.refresh_remote(&prefs, &mut snap, r));
+    assert_eq!(snap.changes.len(), 500);
+    assert_eq!(feed.unread(), LIMIT);
+    assert!(
+        feed.entries
+            .iter()
+            .all(|e| matches!(e.kind, Kind::Remote(_)))
+    );
+}
+
+#[test]
+fn legacy_activity_labels_use_the_same_notification_filter() {
+    let mut prefs = Settings::default();
+    prefs.alerts.pushes = false;
+    for label in ["update", "branch_updated", "Branche mise à jour"] {
+        let row = Item::new(Kind::Remote(label.into()), "team/tool", "main", 1);
+        assert!(!row.enabled(&prefs));
+        assert_eq!(row.label(), item().label());
+    }
+    let unknown = Item::new(Kind::Remote("custom".into()), "team/tool", "x", 1);
+    assert!(unknown.enabled(&prefs));
+    assert_eq!(unknown.label().2, "custom");
 }

@@ -139,7 +139,7 @@ impl App {
             badge(
                 ui,
                 pos2(r.right() - 122., y + 60.),
-                if self.focusing {
+                if self.refresh.focusing {
                     tr!("Refreshing…", "Actualisation…")
                 } else {
                     tr!("Every 30 s", "Suivi 30 s")

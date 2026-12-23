@@ -145,7 +145,6 @@ pub(crate) fn inspect_git(path: &Path, worktree: bool) -> Result<Local> {
     let git = Repository::open(path)?;
     let mut out = Local {
         path: path.to_path_buf(),
-        git_dir: git.path().to_path_buf(),
         ..Default::default()
     };
     out.origin = git
