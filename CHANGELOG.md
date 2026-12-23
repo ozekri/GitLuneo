@@ -1,5 +1,12 @@
 # Changelog
 
+## 0.5.1
+
+- Refresh a single GitHub repository without rebuilding the entire repository list. Targeted and full syncs now share branch and pull request detection.
+- Save routine preferences without rewriting the workspace cache. Existing 0.5.0 profiles are read automatically.
+- Open the selected checkout directly from Activity and the mini dashboard, and avoid repeated editor lookups.
+- Separate account, activity, settings and refresh code. Remove redundant popup state and unused Git directory data.
+
 ## 0.5.0
 
 - Open the mini dashboard from the bell or the moon near the Windows clock. Select an event to see its branch, pull request, failed workflow or app update.
