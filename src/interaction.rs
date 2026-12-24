@@ -1026,7 +1026,7 @@ fn separate_check_tabs_reject_late_results_and_keep_links_isolated() {
         title: "CI".into(),
         info: "Windows".into(),
         url: "https://github.com/demo/test/actions/runs/71".into(),
-        failed: false,
+        state: CheckState::Success,
     };
     h.app.work.port.send(Event::Checks(
         "demo/test".into(),

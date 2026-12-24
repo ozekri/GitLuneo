@@ -380,7 +380,29 @@ pub struct Link {
     pub title: String,
     pub info: String,
     pub url: String,
-    pub failed: bool,
+    pub state: CheckState,
+}
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum CheckState {
+    Pull,
+    Success,
+    Cancelled,
+    Running,
+    Failed,
+    Other,
+}
+
+impl CheckState {
+    pub fn workflow(status: &str) -> Self {
+        match status {
+            "success" => Self::Success,
+            "cancelled" => Self::Cancelled,
+            "in_progress" => Self::Running,
+            "failure" | "timed_out" | "action_required" => Self::Failed,
+            _ => Self::Other,
+        }
+    }
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]

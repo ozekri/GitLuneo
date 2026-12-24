@@ -151,7 +151,7 @@ fn checks_read_only_the_listed_pull_request() {
         title: "Test".into(),
         info: "#3".into(),
         url: String::new(),
-        failed: false,
+        state: CheckState::Pull,
     }]));
     assert_eq!(h.app.inbox.unread(), 2);
     h.at(1.);

@@ -490,7 +490,7 @@ impl Api {
                             s(&p["user"]["login"])
                         ),
                         url: s(&p["html_url"]),
-                        failed: false,
+                        state: CheckState::Pull,
                     });
                 }
             }
@@ -511,10 +511,7 @@ impl Api {
                         title: s(&p["display_title"]),
                         info: format!("{}   {}   {}", s(&p["name"]), s(&p["head_branch"]), status),
                         url: s(&p["html_url"]),
-                        failed: matches!(
-                            status.as_str(),
-                            "failure" | "timed_out" | "action_required"
-                        ),
+                        state: CheckState::workflow(&status),
                     });
                 }
             }

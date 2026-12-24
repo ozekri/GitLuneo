@@ -681,7 +681,7 @@ impl App {
                         let click = hit(ui, row, ("link", i));
                         surface(ui, &click, row, false, BG);
                         let opened = click.clicked() && item.url.starts_with("https://github.com/");
-                        if pr || item.failed {
+                        if pr || item.state == CheckState::Failed {
                             self.inbox.observe(
                                 ui,
                                 row,
@@ -693,13 +693,7 @@ impl App {
                             open = Some(item.url.clone());
                         }
                         let cy = row.center().y;
-                        let (glyph, c) = if pr {
-                            (ic::GIT_PULL_REQUEST, ACCENT)
-                        } else if item.failed {
-                            (ic::X_CIRCLE, RED)
-                        } else {
-                            (ic::PULSE, BLUE)
-                        };
+                        let (glyph, c) = check_style(item.state);
                         icon(ui, pos2(x + 30., cy), glyph, 21., c);
                         clip(
                             ui,
@@ -716,7 +710,7 @@ impl App {
                             r.width() - 115.,
                             &item.info,
                             13.,
-                            if item.failed { RED } else { MUTED },
+                            if pr { MUTED } else { c },
                             false,
                         );
                         icon(
@@ -818,5 +812,31 @@ impl App {
         if !modal.inner && !modal.should_close() {
             self.new_branch = Some((name, from, id));
         }
+    }
+}
+
+fn check_style(state: CheckState) -> (&'static str, C) {
+    match state {
+        CheckState::Pull => (ic::GIT_PULL_REQUEST, ACCENT),
+        CheckState::Success => (ic::CHECK_CIRCLE, MINT),
+        CheckState::Cancelled => (ic::PROHIBIT, MUTED),
+        CheckState::Running => (ic::PULSE, GOLD),
+        CheckState::Failed => (ic::X_CIRCLE, RED),
+        CheckState::Other => (ic::CLOCK, BLUE),
+    }
+}
+
+#[test]
+fn action_status_colors_follow_github() {
+    for (status, color) in [
+        ("success", MINT),
+        ("cancelled", MUTED),
+        ("in_progress", GOLD),
+        ("failure", RED),
+        ("timed_out", RED),
+        ("action_required", RED),
+        ("queued", BLUE),
+    ] {
+        assert_eq!(check_style(CheckState::workflow(status)).1, color);
     }
 }

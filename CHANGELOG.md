@@ -1,5 +1,9 @@
 # Changelog
 
+## 0.5.5
+
+- Distinguish successful, cancelled, in-progress and failed workflow runs by color and icon in Actions.
+
 ## 0.5.4
 
 - Browse open pull requests and recent workflow runs in separate PRs and Actions tabs. Each tab loads only its own GitHub data and keeps its scroll position.
