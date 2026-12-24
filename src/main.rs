@@ -51,7 +51,7 @@ enum Filter {
 enum Tab {
     Branches,
     History,
-    Checks,
+    Checks(CheckList),
 }
 
 struct App {
@@ -84,7 +84,7 @@ struct App {
     confirm_exit: bool,
     failed_job: Option<String>,
     tracked: Option<gitluneo::history::Tip>,
-    checks: Option<Result<Checks, String>>,
+    checks: Option<Result<Vec<gitluneo::model::Link>, String>>,
     new_branch: Option<(String, String, String)>,
     refresh: refresh::Refresh,
     feed: activity::Scope,

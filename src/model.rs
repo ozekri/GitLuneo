@@ -383,9 +383,8 @@ pub struct Link {
     pub failed: bool,
 }
 
-#[derive(Default, Debug, Clone)]
-pub struct Checks {
-    pub pulls: Vec<Link>,
-    pub actions: Vec<Link>,
-    pub errors: Vec<String>,
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
+pub enum CheckList {
+    Pulls,
+    Actions,
 }

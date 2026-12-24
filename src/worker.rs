@@ -20,7 +20,7 @@ pub enum Request {
     Forget(String, bool),
     Sync(String),
     Focus(String),
-    Checks(String),
+    Checks(String, CheckList),
     Failures {
         account: String,
         repo: String,
@@ -54,7 +54,7 @@ pub enum Event {
     HistoryPart(u64, crate::history::Piece),
     HistoryDone(u64, Option<String>),
     Operation(Outcome),
-    Checks(String, Result<Checks, String>),
+    Checks(String, CheckList, Result<Vec<Link>, String>),
     Failures(u64, String, Result<Option<github::FailurePage>, ()>),
     Previews(Vec<(u64, LineStats)>),
     Folder(PathBuf),
@@ -252,9 +252,11 @@ fn network(net: Receiver<Request>, out: Port, session: Session) {
                     data.as_ref(),
                 )));
             }
-            Request::Checks(repo) => {
-                let res = session.connect(&user).map(|client| client.checks(&repo));
-                out.send(Event::Checks(repo, res.map_err(|e| e.to_string())));
+            Request::Checks(repo, list) => {
+                let res = session
+                    .connect(&user)
+                    .and_then(|client| client.checks(&repo, list));
+                out.send(Event::Checks(repo, list, res.map_err(|e| e.to_string())));
             }
         }
     }

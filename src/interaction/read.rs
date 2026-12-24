@@ -145,17 +145,14 @@ fn checks_read_only_the_listed_pull_request() {
         .inbox
         .refresh_remote(&h.app.prefs, &mut h.app.snap, next);
     h.app.select("demo/test".into());
-    h.app.tab = Tab::Checks;
-    h.app.checks = Some(Ok(Checks {
-        pulls: vec![gitluneo::model::Link {
-            id: CheckId::Pull(3),
-            title: "Test".into(),
-            info: "#3".into(),
-            url: String::new(),
-            failed: false,
-        }],
-        ..Default::default()
-    }));
+    h.app.tab = Tab::Checks(CheckList::Pulls);
+    h.app.checks = Some(Ok(vec![gitluneo::model::Link {
+        id: CheckId::Pull(3),
+        title: "Test".into(),
+        info: "#3".into(),
+        url: String::new(),
+        failed: false,
+    }]));
     assert_eq!(h.app.inbox.unread(), 2);
     h.at(1.);
     h.at(2.);

@@ -52,7 +52,8 @@ Un trait vertical interrompu sous le commit signale qu’il manque un parent dan
 - Clique sur l’écart dans **Branches** pour comparer les versions. Les flèches ↑ et ↓ indiquent l’avance et le retard de la copie locale quand Git peut les calculer.
 - **Voir le graphe** ouvre la vue du dépôt. Le menu **Graphe** et le nom du dépôt en haut permettent de changer de dépôt.
 - **Activité** ouvre la branche concernée. Pour une branche supprimée, GitLuneo tente d’afficher le dernier commit connu. Un événement sans nom de branche ouvre le graphe complet.
-- **PR & Actions** conserve les liens vers les pull requests et les exécutions GitHub.
+- **PR** affiche les pull requests ouvertes.
+- **Actions** affiche les exécutions récentes des workflows GitHub.
 
 ![Historique de la branche origin/main du dépôt de démonstration](../assets/historique.png)
 
@@ -88,7 +89,7 @@ Les opérations GitHub nécessitent les droits adaptés. Le push et la suppressi
 
 Clique sur la cloche ou sur la lune près de l’heure Windows. La lune devient dorée quand une nouveauté arrive. Clique sur un événement pour ouvrir l’historique de la branche, la pull request, le workflow en échec ou la mise à jour. Les flèches et Entrée permettent de naviguer. Échap ferme le mini-tableau. Un double-clic sur la lune ouvre la fenêtre principale.
 
-Dans la fenêtre active, un clic sur un événement le marque comme lu. Il suffit aussi de laisser sa ligne entièrement visible pendant 600 ms dans **Activité**, **Branches**, l’historique d’une branche ou **PR & Actions**. Les lignes filtrées ou hors champ restent non lues. La lune reprend sa couleur habituelle dès que tu as lu la dernière notification.
+Dans la fenêtre active, un clic sur un événement le marque comme lu. Il suffit aussi de laisser sa ligne entièrement visible pendant 600 ms dans **Activité**, **Branches**, l’historique d’une branche, dans **PR** ou dans **Actions**. Les lignes filtrées ou hors champ restent non lues. La lune reprend sa couleur habituelle dès que tu as lu la dernière notification.
 
 Dans **Réglages → Notifications**, choisis les types d’événements et les alertes Windows. **Favoris uniquement** filtre le mini-tableau, les alertes et les vérifications facultatives de workflows. Tous les dépôts continuent de se synchroniser. Les mises à jour de GitLuneo ont leur propre interrupteur.
 

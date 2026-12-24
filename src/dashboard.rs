@@ -804,7 +804,7 @@ impl App {
         if let Some(k) = go {
             self.open_repository(k);
             if !graph && self.filter == Filter::Pulls {
-                self.tab = Tab::Checks;
+                self.tab = Tab::Checks(CheckList::Pulls);
                 self.load_checks();
             }
         }

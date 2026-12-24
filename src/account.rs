@@ -284,7 +284,7 @@ impl App {
         );
         self.warning.clear();
 
-        if !self.inbox.sleeping && self.page == Page::Detail && self.tab == Tab::Checks {
+        if !self.inbox.sleeping && self.page == Page::Detail && matches!(self.tab, Tab::Checks(_)) {
             self.load_checks();
         }
         true

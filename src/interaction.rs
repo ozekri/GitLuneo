@@ -1010,3 +1010,37 @@ fn activity_branch_base_link_highlights_the_shared_commit_only_in_history() {
 }
 
 mod read;
+
+#[test]
+fn separate_check_tabs_reject_late_results_and_keep_links_isolated() {
+    let mut h = Harness::new();
+    h.app.select("demo/test".into());
+    h.frame(vec![]);
+    h.click(565., 202.);
+    assert_eq!(h.app.tab, Tab::Checks(CheckList::Pulls));
+    h.click(674., 202.);
+    assert_eq!(h.app.tab, Tab::Checks(CheckList::Actions));
+    let run = CheckId::Run { id: 71, attempt: 1 };
+    let result = gitluneo::model::Link {
+        id: run,
+        title: "CI".into(),
+        info: "Windows".into(),
+        url: "https://github.com/demo/test/actions/runs/71".into(),
+        failed: false,
+    };
+    h.app.work.port.send(Event::Checks(
+        "demo/test".into(),
+        CheckList::Actions,
+        Ok(vec![result]),
+    ));
+    h.app.work.port.send(Event::Checks(
+        "demo/test".into(),
+        CheckList::Pulls,
+        Err("late".into()),
+    ));
+    h.frame(vec![]);
+    assert_eq!(h.app.checks.as_ref().unwrap().as_ref().unwrap()[0].id, run);
+    h.click(565., 202.);
+    assert_eq!(h.app.tab, Tab::Checks(CheckList::Pulls));
+    assert!(matches!(h.app.checks, Some(Err(_))));
+}

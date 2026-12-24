@@ -179,22 +179,23 @@ impl App {
                 140.,
             ),
             (
-                Tab::Checks,
-                tr!("PRs & Actions", "PR & Actions"),
+                Tab::Checks(CheckList::Pulls),
+                tr!("PRs", "PR"),
                 ic::GIT_PULL_REQUEST,
-                150.,
+                84.,
             ),
+            (Tab::Checks(CheckList::Actions), "Actions", ic::PULSE, 112.),
         ] {
-            if page == Tab::Checks && remote.is_none() {
+            if matches!(page, Tab::Checks(_)) && remote.is_none() {
                 continue;
             }
             let b = rect(u, y + 89., width, 42.);
             let active = self.tab == page;
             let response = hit(ui, b, ("tab", page));
-            if response.clicked() && (!active || page == Tab::Checks) {
+            if response.clicked() && (!active || matches!(page, Tab::Checks(_))) {
                 self.tab = page;
                 match page {
-                    Tab::Checks => self.load_checks(),
+                    Tab::Checks(_) => self.load_checks(),
                     Tab::History => self.resume_branch(&repo),
                     Tab::Branches => {}
                 }
@@ -234,7 +235,7 @@ impl App {
         match self.tab {
             Tab::Branches => self.branches(ui, body, &repo),
             Tab::History => self.timeline(ui, body, &repo),
-            Tab::Checks => self.check_rows(ui, body),
+            Tab::Checks(list) => self.check_rows(ui, body, list),
         }
     }
     fn branches(&mut self, ui: &mut Ui, r: Rect, repo: &Repo) {
@@ -603,6 +604,7 @@ impl App {
         }
     }
     pub fn load_checks(&mut self) {
+        let Tab::Checks(list) = self.tab else { return };
         if self.prefs.offline {
             self.checks = Some(Err(
                 tr!("GitHub sync is paused", "GitHub est en pause").into()
@@ -611,10 +613,13 @@ impl App {
         }
         self.checks = None;
         if let Some(r) = self.current() {
-            let _ = self.work.tx.send(Request::Checks(r.full().to_owned()));
+            let _ = self
+                .work
+                .tx
+                .send(Request::Checks(r.full().to_owned(), list));
         }
     }
-    fn check_rows(&mut self, ui: &mut Ui, r: Rect) {
+    fn check_rows(&mut self, ui: &mut Ui, r: Rect, kind: CheckList) {
         let mut open = None;
         match &self.checks {
             None => empty(
@@ -634,51 +639,45 @@ impl App {
             Some(Ok(data)) => {
                 let x = r.left();
                 let y = r.top();
+                let pr = kind == CheckList::Pulls;
+                let total = data.len();
+                let (title, none) = match kind {
+                    CheckList::Pulls => (
+                        tr!("Open pull requests", "Pull requests ouvertes"),
+                        tr!("No open pull requests", "Aucune pull request ouverte"),
+                    ),
+                    CheckList::Actions => (
+                        tr!("Recent workflow runs", "Exécutions récentes"),
+                        tr!("No recent workflow runs", "Aucune exécution récente"),
+                    ),
+                };
                 bold(
                     ui,
                     pos2(x, y + 14.),
-                    &tr_format!(
-                        "Open PRs   {}      Recent runs   {}",
-                        "PR ouvertes   {}      Actions récentes   {}",
-                        data.pulls.len(),
-                        data.actions.len()
-                    ),
+                    &format!("{title}   {total}"),
                     16.,
                     TEXT,
                 );
-                let mut top = y + 46.;
-                for err in &data.errors {
-                    clip(ui, pos2(x, top), r.width(), err, 13., GOLD, false);
-                    top += 29.;
-                }
-                let list = Rect::from_min_max(pos2(x, top), r.max);
+                let list = Rect::from_min_max(pos2(x, y + 46.), r.max);
                 rule(ui, list.left_top(), list.right_top());
-                let total = data.pulls.len() + data.actions.len();
-                if total == 0 {
+                if data.is_empty() {
                     empty(
                         ui,
                         list,
-                        ic::CHECK_CIRCLE,
-                        tr!("Nothing to show", "Rien à afficher"),
-                        tr!(
-                            "No pull requests or workflow runs available.",
-                            "Aucune pull request ni exécution disponible."
-                        ),
+                        if pr { ic::GIT_PULL_REQUEST } else { ic::PULSE },
+                        none,
+                        "",
                     );
+                    return;
                 }
                 rows(
                     ui,
                     list.shrink(6.),
-                    ("checks", &self.selection),
+                    ("checks", &self.selection, kind),
                     64.,
                     total,
                     |ui, i, row| {
-                        let pr = i < data.pulls.len();
-                        let item = if pr {
-                            &data.pulls[i]
-                        } else {
-                            &data.actions[i - data.pulls.len()]
-                        };
+                        let item = &data[i];
                         let click = hit(ui, row, ("link", i));
                         surface(ui, &click, row, false, BG);
                         let opened = click.clicked() && item.url.starts_with("https://github.com/");

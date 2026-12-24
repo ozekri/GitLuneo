@@ -1,5 +1,9 @@
 # Changelog
 
+## 0.5.4
+
+- Browse open pull requests and recent workflow runs in separate PRs and Actions tabs. Each tab loads only its own GitHub data and keeps its scroll position.
+
 ## 0.5.3
 
 - The tray moon and bell now clear the corresponding notification when you open an activity or keep it fully visible for 600 ms in the focused window. Other unseen alerts stay unread.

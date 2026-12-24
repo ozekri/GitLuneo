@@ -470,15 +470,16 @@ impl Api {
         Ok(pages)
     }
 
-    pub fn checks(&self, repo: &str) -> Checks {
-        let mut out = Checks::default();
-        match self.get(repo, "pulls?state=open&per_page=100") {
-            Ok(v) => {
+    pub fn checks(&self, repo: &str, list: CheckList) -> Result<Vec<Link>> {
+        let mut out = Vec::new();
+        match list {
+            CheckList::Pulls => {
+                let v = self.get(repo, "pulls?state=open&per_page=100")?;
                 for p in v.as_array().into_iter().flatten() {
                     let Some(number) = p["number"].as_u64() else {
                         continue;
                     };
-                    out.pulls.push(Link {
+                    out.push(Link {
                         id: CheckId::Pull(number),
                         title: s(&p["title"]),
                         info: format!(
@@ -493,12 +494,8 @@ impl Api {
                     });
                 }
             }
-            Err(e) => out
-                .errors
-                .push(tr_format!("Pull requests: {e}", "Pull requests : {e}")),
-        }
-        match self.get(repo, "actions/runs?per_page=30") {
-            Ok(v) => {
+            CheckList::Actions => {
+                let v = self.get(repo, "actions/runs?per_page=30")?;
                 for p in v["workflow_runs"].as_array().into_iter().flatten() {
                     let status = if p["conclusion"].is_null() {
                         s(&p["status"])
@@ -506,7 +503,7 @@ impl Api {
                         s(&p["conclusion"])
                     };
                     let Some(id) = p["id"].as_u64() else { continue };
-                    out.actions.push(Link {
+                    out.push(Link {
                         id: CheckId::Run {
                             id,
                             attempt: p["run_attempt"].as_u64().unwrap_or(1),
@@ -521,9 +518,8 @@ impl Api {
                     });
                 }
             }
-            Err(e) => out.errors.push(tr_format!("Actions: {e}", "Actions : {e}")),
         }
-        out
+        Ok(out)
     }
 }
 fn s(value: &Value) -> String {

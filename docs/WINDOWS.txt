@@ -37,7 +37,7 @@ Click the bell or the moon near the Windows clock for recent activity.
 Choose events, favorites and Windows alerts in Settings > Notifications.
 The moon turns gold for unread events. Double-click it to open GitLuneo.
 Open an event or keep its row fully visible for a moment in Activity,
-Branches, branch History or PR & Actions to mark it as read. The moon
+Branches, branch History, PRs or Actions to mark it as read. The moon
 returns to its usual color once all notifications have been read.
 To stay in the tray, enable Keep running when closed. To stop the app,
 right-click the moon and select Quit GitLuneo.

@@ -84,8 +84,10 @@ impl App {
                 }
                 Event::HistoryDone(id, err) => self.history_done(id, err),
                 Event::Operation(outcome) => self.operation_done(outcome, now),
-                Event::Checks(repo, result) => {
-                    if self.current().is_some_and(|r| r.full() == repo) {
+                Event::Checks(repo, list, result) => {
+                    if self.tab == Tab::Checks(list)
+                        && self.current().is_some_and(|r| r.full() == repo)
+                    {
                         self.checks = Some(result);
                     }
                 }

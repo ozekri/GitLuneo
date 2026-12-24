@@ -64,7 +64,7 @@ impl App {
         let waiting = (self.page == Page::Graph && history_busy)
             || (self.page == Page::Detail
                 && ((self.tab == Tab::History && history_busy)
-                    || (self.tab == Tab::Checks && self.checks.is_none())))
+                    || (matches!(self.tab, Tab::Checks(_)) && self.checks.is_none())))
             || self.refresh.busy
             || self.refresh.scanning;
         if waiting && t.as_secs() < 45 {
@@ -124,7 +124,7 @@ impl App {
                     }
                 }
                 9 => {
-                    self.tab = Tab::Checks;
+                    self.tab = Tab::Checks(CheckList::Pulls);
                     self.load_checks();
                 }
                 10 => {

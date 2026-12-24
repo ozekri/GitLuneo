@@ -18,7 +18,7 @@ Use PowerShell 7, Python 3, 7-Zip and the Windows [build prerequisites](../CONTR
 $env:CARGO_HOME = 'D:\Build\cargo'
 $env:CARGO_TARGET_DIR = 'D:\Build\target'
 $compiler = & ./scripts/nsis.ps1
-./scripts/package.ps1 -Makensis $compiler -Tag v0.5.3
+./scripts/package.ps1 -Makensis $compiler -Tag v0.5.4
 ```
 
 The NSIS helper verifies the compiler download and extracts it to a temporary directory. You may instead supply the path to an installed NSIS 3.13 compiler. The packaging script checks the x64 binary and version, collects dependency notices and writes the three build outputs to `dist`. The update manifest is created separately.
